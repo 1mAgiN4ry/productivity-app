@@ -27,11 +27,11 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.content.ContextCompat
@@ -224,7 +224,7 @@ fun MainAppScreen(pomodoroRequests: Int = 0) {
                 .consumeWindowInsets(innerPadding)
         ) {
             composable(Screen.Pomodoro.route) {
-                val choices by pomodoro.taskChoices.collectAsState()
+                val choices by pomodoro.taskChoices.collectAsStateWithLifecycle()
                 PomodoroScreen(
                     state = pomodoro.state,
                     onModeChange = pomodoro::selectMode,

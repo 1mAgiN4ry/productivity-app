@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import com.example.productivity.data.AppDatabase
+import com.example.productivity.data.dateChanges
 import com.example.productivity.data.tasks.SampleData
 import com.example.productivity.data.tasks.TaskFilterStore
 import com.example.productivity.data.tasks.TaskRepository
@@ -15,21 +16,26 @@ import com.example.productivity.ui.tasks.TaskUndo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.launch
 
 /** App-wide singletons, created once per process. */
 class AppContainer(context: Context) {
-    val database: AppDatabase = AppDatabase.create(context)
-    val taskRepository = TaskRepository(database)
-    val taskUndo = TaskUndo()
-    val taskFilter = TaskFilterStore(context.getSharedPreferences("tasks", Context.MODE_PRIVATE))
-
     /**
      * For writes that must finish even if the screen that started them closes (e.g. the last
      * keystroke of a title edit as you tap Back). Screen-scoped coroutines would cancel them.
      */
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    val database: AppDatabase = AppDatabase.create(context)
+    val taskRepository = TaskRepository(
+        database,
+        dateChanges = context.dateChanges().shareIn(appScope, SharingStarted.WhileSubscribed()),
+    )
+    val taskUndo = TaskUndo()
+    val taskFilter = TaskFilterStore(context.getSharedPreferences("tasks", Context.MODE_PRIVATE))
 
     /** App-wide, not screen-scoped, so a session keeps running in the background. */
     val pomodoroTimer = PomodoroTimer(

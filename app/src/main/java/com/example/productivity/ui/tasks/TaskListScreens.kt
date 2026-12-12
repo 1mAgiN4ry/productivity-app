@@ -18,7 +18,6 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,6 +25,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -49,7 +49,7 @@ private fun openBlocker(status: TaskStatus, onOpenTask: (Long) -> Unit, onOpenGr
 /** Shows "Deleted “…” · Undo" when coming back from deleting a task. */
 @Composable
 private fun UndoDeleteEffect(vm: TaskListViewModel, host: SnackbarHostState) {
-    val pending by vm.pendingUndo.collectAsState()
+    val pending by vm.pendingUndo.collectAsStateWithLifecycle()
     LaunchedEffect(pending) {
         val deleted = pending ?: return@LaunchedEffect
         val result = host.showSnackbar(
@@ -109,7 +109,7 @@ fun AllTasksScreen(
     onOpenGroup: (Long) -> Unit,
     onStartPomodoro: (Long) -> Unit = {},
 ) {
-    val state by vm.state.collectAsState()
+    val state by vm.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     var creating by rememberSaveable { mutableStateOf(false) }
     var filtering by rememberSaveable { mutableStateOf(false) }
@@ -196,7 +196,7 @@ fun GroupScreen(
     onOpenGroup: (Long) -> Unit,
     onStartPomodoro: (Long) -> Unit = {},
 ) {
-    val state by vm.state.collectAsState()
+    val state by vm.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     var menuOpen by remember { mutableStateOf(false) }
     var creating by rememberSaveable { mutableStateOf(false) }

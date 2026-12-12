@@ -3,15 +3,12 @@ package com.example.productivity.data.tasks
 import androidx.room.withTransaction
 import com.example.productivity.data.AppDatabase
 import java.time.Clock
-import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZonedDateTime
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
 
 class CircularDependencyException(message: String) : IllegalArgumentException(message)
@@ -31,9 +28,15 @@ data class DeletedTask(
  */
 class TaskRepository(
     private val db: AppDatabase,
-    private val clock: Clock = Clock.systemDefaultZone(),
+    /** Fixed in tests. Null means the system clock in the current time zone, read afresh each time. */
+    private val fixedClock: Clock? = null,
+    /** Date, time and time zone change signals, so [today] can't go stale. See [todayFlow]. */
+    dateChanges: Flow<Unit> = emptyFlow(),
 ) {
     private val dao = db.taskDao()
+
+    // Not captured once: the default zone changes when the person travels.
+    private val clock: Clock get() = fixedClock ?: Clock.systemDefaultZone()
 
     private fun now(): Instant = clock.instant()
 
@@ -46,15 +49,8 @@ class TaskRepository(
         ::TaskGraph,
     )
 
-    /** The current date, re-emitted just after each midnight so "Today" and "Overdue" roll over. */
-    val today: Flow<LocalDate> = flow {
-        while (true) {
-            val now = ZonedDateTime.now(clock)
-            emit(now.toLocalDate())
-            val nextMidnight = now.toLocalDate().plusDays(1).atStartOfDay(now.zone)
-            delay(Duration.between(now, nextMidnight).toMillis() + 1_000)
-        }
-    }.distinctUntilChanged()
+    /** The current date, re-emitted when it changes (midnight, clock or time zone changes). */
+    val today: Flow<LocalDate> = todayFlow({ ZonedDateTime.now(clock) }, dateChanges)
 
     fun observeTasks(filter: TaskFilter): Flow<List<TaskStatus>> =
         combine(graph, today) { graph, today -> graph.query(filter, today) }
