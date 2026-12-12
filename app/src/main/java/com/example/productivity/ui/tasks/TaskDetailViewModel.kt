@@ -13,6 +13,8 @@ import com.example.productivity.data.tasks.TaskState
 import com.example.productivity.data.tasks.TaskStatus
 import java.time.LocalDate
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
@@ -90,10 +92,39 @@ class TaskDetailViewModel(
     /** One-off messages to show in a snackbar, e.g. a rejected group move. */
     val messages: Flow<String> = _messages.receiveAsFlow()
 
-    /** Saved on every change; blank titles are skipped (the last non-blank one stays). */
+    /** The latest typed title not yet saved, and the save waiting for typing to pause. */
+    @Volatile private var unsavedTitle: String? = null
+    private var titleSave: Job? = null
+
+    /**
+     * Saves once typing pauses rather than on every keystroke (each save rebuilds every list
+     * on screen). Blank titles are skipped: the last non-blank one stays.
+     */
     fun rename(title: String) {
         if (title.isBlank()) return
-        writes.launch { repo.editTask(taskId) { it.copy(title = title) } }
+        unsavedTitle = title
+        titleSave?.cancel()
+        // On [writes], not viewModelScope, so leaving the page can't cancel it; see onCleared.
+        titleSave = writes.launch {
+            delay(TITLE_SAVE_DELAY_MILLIS)
+            saveTitle()
+        }
+    }
+
+    private suspend fun saveTitle() {
+        val title = unsavedTitle ?: return
+        unsavedTitle = null
+        try {
+            repo.editTask(taskId) { it.copy(title = title) }
+        } catch (_: IllegalArgumentException) {
+            // Deleted meanwhile (here or elsewhere): nothing left to rename.
+        }
+    }
+
+    /** Leaving the page: save what was typed straight away instead of waiting for the pause. */
+    override fun onCleared() {
+        titleSave?.cancel()
+        if (unsavedTitle != null) writes.launch { saveTitle() }
     }
 
     fun setState(state: TaskState) {
@@ -150,6 +181,10 @@ class TaskDetailViewModel(
 
     /** Deletes the task and hands it to [TaskUndo]; returns once it's gone. */
     suspend fun delete() {
+        titleSave?.cancel()
+        unsavedTitle = null
         repo.deleteTask(taskId)?.let(undo::offer)
     }
 }
+
+private const val TITLE_SAVE_DELAY_MILLIS = 400L
