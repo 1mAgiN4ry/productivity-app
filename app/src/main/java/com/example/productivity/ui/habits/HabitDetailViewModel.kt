@@ -7,6 +7,7 @@ import com.example.productivity.data.habits.HabitRepository
 import com.example.productivity.data.habits.RemovedCheckpoint
 import com.example.productivity.data.habits.Schedule
 import java.time.LocalDate
+import java.time.LocalTime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -81,6 +82,11 @@ class HabitDetailViewModel(
 
     fun dismissRemoved(removed: RemovedCheckpoint) {
         _removed.compareAndSet(removed, null)
+    }
+
+    /** A daily reminder for a checkpoint on days the habit is due, or none. */
+    fun setReminder(checkpointId: Long, time: LocalTime?) {
+        writes.launch { repo.setReminder(checkpointId, time) }
     }
 
     /** [orderedIds]: today's checkpoints, top to bottom. */

@@ -76,8 +76,10 @@ class MainActivity : ComponentActivity() {
 
     private fun handle(intent: Intent?) {
         val taskId = intent?.getLongExtra(EXTRA_OPEN_TASK, -1L) ?: -1L
+        val habitId = intent?.getLongExtra(EXTRA_OPEN_HABIT, -1L) ?: -1L
         openRequest = when {
             taskId >= 0 -> OpenRequest(OpenTarget.Task(taskId))
+            habitId >= 0 -> OpenRequest(OpenTarget.Habit(habitId))
             intent?.getBooleanExtra(EXTRA_OPEN_POMODORO, false) == true -> OpenRequest(OpenTarget.Pomodoro)
             else -> return
         }
@@ -86,12 +88,14 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_OPEN_POMODORO = "open_pomodoro"
         const val EXTRA_OPEN_TASK = "open_task"
+        const val EXTRA_OPEN_HABIT = "open_habit"
     }
 }
 
 sealed interface OpenTarget {
     data object Pomodoro : OpenTarget
     data class Task(val id: Long) : OpenTarget
+    data class Habit(val id: Long) : OpenTarget
 }
 
 /** Not a data class: tapping the same notification twice is two requests. */
@@ -114,6 +118,10 @@ fun MainAppScreen(openRequest: OpenRequest? = null) {
             is OpenTarget.Task -> {
                 showTab(Screen.TaskList)
                 navController.navigate(TaskRoutes.task(target.id)) { launchSingleTop = true }
+            }
+            is OpenTarget.Habit -> {
+                showTab(Screen.HabitTracker)
+                navController.navigate(HabitRoutes.habit(target.id)) { launchSingleTop = true }
             }
             null -> Unit
         }

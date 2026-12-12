@@ -16,13 +16,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -41,6 +44,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -61,9 +65,13 @@ import com.example.productivity.ui.components.PropertyRow
 import com.example.productivity.ui.components.SectionLabel
 import com.example.productivity.ui.components.SheetBody
 import com.example.productivity.ui.components.TextInputDialog
+import com.example.productivity.ui.components.TimeEntry
+import com.example.productivity.ui.components.TimeInput
 import com.example.productivity.ui.components.bottomRule
 import com.example.productivity.ui.components.dashedBorder
+import com.example.productivity.ui.components.dmMono
 import com.example.productivity.ui.components.dmSans
+import com.example.productivity.ui.rememberNotificationPermissionRequest
 import com.example.productivity.ui.theme.GruvBg0
 import com.example.productivity.ui.theme.GruvBg1
 import com.example.productivity.ui.theme.GruvBg2
@@ -71,6 +79,7 @@ import com.example.productivity.ui.theme.GruvFg0
 import com.example.productivity.ui.theme.GruvFg3
 import com.example.productivity.ui.theme.GruvRed
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.launch
 
@@ -79,6 +88,7 @@ private sealed interface PageDialog {
     data object Schedule : PageDialog
     data object AddCheckpoint : PageDialog
     data class RenameCheckpoint(val id: Long) : PageDialog
+    data class Reminder(val id: Long) : PageDialog
     data class Day(val epochDay: Long) : PageDialog
 }
 
@@ -101,6 +111,7 @@ fun HabitDetailScreen(vm: HabitDetailViewModel, onBack: () -> Unit) {
     val locale = LocalConfiguration.current.locales[0]
     val history = detail.history
     val checkpoints = detail.checkpoints
+    val askForNotifications = rememberNotificationPermissionRequest()
 
     val snackbar = remember { SnackbarHostState() }
     UndoRemoveEffect(vm, snackbar)
@@ -148,6 +159,7 @@ fun HabitDetailScreen(vm: HabitDetailViewModel, onBack: () -> Unit) {
                 CheckpointsSection(
                     detail = detail,
                     onRename = { dialog = PageDialog.RenameCheckpoint(it) },
+                onReminder = { dialog = PageDialog.Reminder(it) },
                     onRemove = vm::removeCheckpoint,
                     onReorder = vm::reorderCheckpoints,
                     onAdd = { dialog = PageDialog.AddCheckpoint },
@@ -217,6 +229,22 @@ fun HabitDetailScreen(vm: HabitDetailViewModel, onBack: () -> Unit) {
                 )
             }
         }
+        is PageDialog.Reminder -> {
+            val checkpoint = checkpoints.find { it.id == open.id }
+            if (checkpoint == null) {
+                dialog = null
+            } else {
+                HabitReminderDialog(
+                    label = checkpoint.label(detail),
+                    initial = checkpoint.remindAt,
+                    onSave = {
+                        vm.setReminder(checkpoint.id, it)
+                        if (it != null) askForNotifications()
+                    },
+                    onDismiss = { dialog = null },
+                )
+            }
+        }
         is PageDialog.Day -> DaySheet(
             detail = detail,
             date = LocalDate.ofEpochDay(open.epochDay),
@@ -237,6 +265,7 @@ fun HabitDetailScreen(vm: HabitDetailViewModel, onBack: () -> Unit) {
 private fun CheckpointsSection(
     detail: HabitDetail,
     onRename: (Long) -> Unit,
+    onReminder: (Long) -> Unit,
     onRemove: (Long) -> Unit,
     onReorder: (List<Long>) -> Unit,
     onAdd: () -> Unit,
@@ -256,8 +285,10 @@ private fun CheckpointsSection(
                 val dragging = drag.draggingId == id
                 CheckpointRow(
                     label = checkpoint.label(detail),
+                    remindAt = checkpoint.remindAt,
                     dragging = dragging,
                     onClick = { onRename(id) },
+                    onReminder = { onReminder(id) },
                     onRemove = if (checkpoints.size > 1) ({ onRemove(id) }) else null,
                     onMoveUp = if (index > 0) ({ onReorder(currentIds.moved(index, index - 1)) }) else null,
                     onMoveDown = if (index < checkpoints.lastIndex) ({ onReorder(currentIds.moved(index, index + 1)) }) else null,
@@ -361,8 +392,10 @@ private fun HabitCheckpoint.label(detail: HabitDetail) = title ?: detail.habit.t
 @Composable
 private fun CheckpointRow(
     label: String,
+    remindAt: LocalTime?,
     dragging: Boolean,
     onClick: () -> Unit,
+    onReminder: () -> Unit,
     onRemove: (() -> Unit)?,
     onMoveUp: (() -> Unit)?,
     onMoveDown: (() -> Unit)?,
@@ -384,6 +417,7 @@ private fun CheckpointRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, style = dmSans(16, FontWeight.Medium), modifier = Modifier.weight(1f))
+        ReminderButton(label, remindAt, onReminder)
         if (onRemove != null) PlainIconButton(AppIcons.Close, "Remove $label", onRemove, iconSize = 18.dp)
     }
 }
@@ -469,6 +503,59 @@ private fun SkipMark(skipped: Boolean) {
     )
 }
 
+/** A bell, with the time when a reminder is set: "🔔 08:00". */
+@Composable
+private fun ReminderButton(label: String, remindAt: LocalTime?, onClick: () -> Unit) {
+    val time = remindAt?.format(DateTimeFormatter.ofPattern("HH:mm"))
+    Row(
+        modifier = Modifier
+            .heightIn(min = 44.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = if (time == null) "Add a reminder for $label" else "Reminder for $label at $time" }
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(AppIcons.Bell, contentDescription = null, tint = if (time == null) GruvFg3 else GruvFg0, modifier = Modifier.size(18.dp))
+        if (time != null) Text(time, style = dmMono(14, GruvFg0))
+    }
+}
+
+/** A checkpoint's reminder time, 24-hour; Remove when one is set. Starts at 09:00. */
+@Composable
+private fun HabitReminderDialog(label: String, initial: LocalTime?, onSave: (LocalTime?) -> Unit, onDismiss: () -> Unit) {
+    var hour by rememberSaveable { mutableStateOf(TimeEntry.twoDigits(initial?.hour ?: 9)) }
+    var minute by rememberSaveable { mutableStateOf(TimeEntry.twoDigits(initial?.minute ?: 0)) }
+    val time = TimeEntry.parse(hour, minute)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Remind me: $label") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                TimeInput(hour, minute, onHour = { hour = it }, onMinute = { minute = it })
+                Text("Every day it's due, unless it's already ticked or skipped.", style = dmSans(13, color = GruvFg3))
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    time?.let(onSave)
+                    onDismiss()
+                },
+                enabled = time != null,
+            ) { Text("Save") }
+        },
+        dismissButton = {
+            Row {
+                if (initial != null) TextButton(onClick = { onSave(null); onDismiss() }) { Text("Remove") }
+                TextButton(onClick = onDismiss) { Text("Cancel") }
+            }
+        },
+        containerColor = GruvBg1,
+    )
+}
+
 /** Keeps the open pop-up across rotation. */
 private val PageDialogSaver = androidx.compose.runtime.saveable.Saver<PageDialog?, String>(
     save = {
@@ -476,6 +563,7 @@ private val PageDialogSaver = androidx.compose.runtime.saveable.Saver<PageDialog
             PageDialog.Schedule -> "schedule"
             PageDialog.AddCheckpoint -> "add"
             is PageDialog.RenameCheckpoint -> "rename:${it.id}"
+            is PageDialog.Reminder -> "reminder:${it.id}"
             is PageDialog.Day -> "day:${it.epochDay}"
             null -> ""
         }
@@ -486,6 +574,7 @@ private val PageDialogSaver = androidx.compose.runtime.saveable.Saver<PageDialog
             "schedule" -> PageDialog.Schedule
             "add" -> PageDialog.AddCheckpoint
             "rename" -> PageDialog.RenameCheckpoint(value.toLong())
+            "reminder" -> PageDialog.Reminder(value.toLong())
             "day" -> PageDialog.Day(value.toLong())
             else -> null
         }

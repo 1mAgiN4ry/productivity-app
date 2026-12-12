@@ -1,9 +1,13 @@
 package com.example.productivity.ui.habits
 
+import android.Manifest
+import android.os.Build
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.hasContentDescription
@@ -21,13 +25,16 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.rule.GrantPermissionRule
 import com.example.productivity.data.AppDatabase
 import com.example.productivity.data.habits.HabitRepository
 import com.example.productivity.data.habits.Schedule
 import com.example.productivity.ui.theme.GruvboxTheme
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
@@ -69,6 +76,11 @@ class HabitScreensTest {
     @get:Rule(order = 1)
     val compose = createComposeRule()
 
+    // Saving a reminder asks for it; the system dialog would cover the screen under test.
+    @get:Rule(order = 2)
+    val notifications: GrantPermissionRule =
+        if (Build.VERSION.SDK_INT >= 33) GrantPermissionRule.grant(Manifest.permission.POST_NOTIFICATIONS) else GrantPermissionRule.grant()
+
     private fun showList(onOpenHabit: (Long) -> Unit = {}) {
         val vm = HabitViewModel(repo, undo, writes)
         compose.setContent { GruvboxTheme { HabitTrackerScreen(vm, onOpenHabit) } }
@@ -97,6 +109,10 @@ class HabitScreensTest {
     private fun scheduleOf(id: Long) = runBlocking { repo.habits.first().single { it.habit.id == id }.schedule }
 
     private fun doneDates(id: Long) = runBlocking { db.habitDao().getChecks(id).map { it.date }.toSet() }
+
+    private fun hasCustomAction(label: String) = SemanticsMatcher("has action $label") { node ->
+        node.config.getOrElseNullable(SemanticsActions.CustomActions) { null }.orEmpty().any { it.label == label }
+    }
 
     private fun waitFor(condition: () -> Boolean) = compose.waitUntil(timeoutMillis = 5_000, condition)
 
@@ -150,13 +166,14 @@ class HabitScreensTest {
         val yesterday = today.minusDays(1)
         if (yesterday.month != today.month) compose.onNodeWithContentDescription("Previous month").performScrollTo().performClick()
 
+        // The day's sheet ticks it.
         compose.onNodeWithContentDescription(dayLabel(yesterday)).performScrollTo().performClick()
-        // Current streak, best streak and total.
-        compose.waitUntilNodeCount(hasText("1 day"), 3, timeoutMillis = 5_000)
-        assertEquals(setOf(yesterday), doneDates(id))
-
-        compose.onNodeWithContentDescription(dayLabel(yesterday)).performScrollTo().performClick()
+        compose.waitUntilExactlyOneExists(hasText("Done") and isToggleable(), timeoutMillis = 5_000)
+        compose.onNode(hasText("Done") and isToggleable()).performClick()
+        waitFor { doneDates(id) == setOf(yesterday) }
+        compose.onNode(hasText("Done") and isToggleable()).performClick()
         waitFor { yesterday !in doneDates(id) }
+        Espresso.pressBack()
 
         if (yesterday.month != today.month) compose.onNodeWithContentDescription("Next month").performScrollTo().performClick()
         val tomorrow = today.plusDays(1)
@@ -269,5 +286,47 @@ class HabitScreensTest {
         compose.onNodeWithText("Some days").performClick()
         waitFor { scheduleOf(id) == Schedule.OnDays(DayOfWeek.entries.take(5).toSet()) }
         compose.waitUntilExactlyOneExists(hasText("Weekdays"), timeoutMillis = 5_000)
+    }
+
+    @Test
+    fun skippingFromTheListHidesTheHabitAndKeepsTheStreak() {
+        val id = runBlocking {
+            repo.createHabit("Stretch").also { id ->
+                val checkpoint = repo.checkpoints(id).single().id
+                repo.setTick(checkpoint, today.minusDays(1), true)
+                repo.setTick(checkpoint, today.minusDays(2), true)
+            }
+        }
+        showList()
+        compose.onNode(hasText("Stretch")).assertExists()
+        // Screen readers' stand-in for swiping left.
+        compose.onNode(hasCustomAction("Skip today")).performCustomAccessibilityActionWithLabel("Skip today")
+        compose.waitUntilDoesNotExist(hasText("Stretch"), timeoutMillis = 5_000)
+        compose.onNodeWithText("1 not due today").assertExists()
+        waitFor { runBlocking { repo.habits.first().single().let { it.skipped && it.streak == 2 } } }
+        assertEquals(setOf(today.minusDays(1), today.minusDays(2)), doneDates(id))
+    }
+
+    @Test
+    fun theDaySheetSkipsADay() {
+        val id = runBlocking { repo.createHabit("Read") }
+        showDetail(id)
+        val yesterday = today.minusDays(1)
+        if (yesterday.month != today.month) compose.onNodeWithContentDescription("Previous month").performScrollTo().performClick()
+        compose.onNodeWithContentDescription(dayLabel(yesterday)).performScrollTo().performClick()
+        compose.waitUntilExactlyOneExists(hasText("Skip this day"), timeoutMillis = 5_000)
+        compose.onNodeWithText("Skip this day").performClick()
+        waitFor { runBlocking { db.habitDao().getSkips(id) }.map { it.date } == listOf(yesterday) }
+    }
+
+    @Test
+    fun aCheckpointsBellSetsItsReminder() {
+        val id = runBlocking { repo.createHabit("Stretch") }
+        showDetail(id)
+        compose.onNodeWithContentDescription("Add a reminder for Stretch").performClick()
+        // The dialog starts at 09:00.
+        compose.onNodeWithText("Save").performClick()
+        waitFor { runBlocking { repo.checkpoints(id).single().remindAt } == LocalTime.of(9, 0) }
+        compose.waitUntilExactlyOneExists(hasContentDescription("Reminder for Stretch at 09:00"), timeoutMillis = 5_000)
     }
 }

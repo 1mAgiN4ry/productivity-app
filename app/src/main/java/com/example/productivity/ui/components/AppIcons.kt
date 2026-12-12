@@ -21,6 +21,11 @@ object AppIcons {
     val ChevronLeft = strokeIcon("ChevronLeft", 2.2f, "M15 6l-6 6 6 6")
     val Plus = strokeIcon("Plus", 2.6f, "M12 5v14M5 12h14")
     val PlusThin = strokeIcon("PlusThin", 2.4f, "M12 5v14M5 12h14")
+    val Bell = strokeIcon(
+        "Bell", 2f,
+        "M18 9a6 6 0 0 0-12 0c0 7-3 8.5-3 8.5h18s-3-1.5-3-8.5z",
+        "M13.7 21a2 2 0 0 1-3.4 0",
+    )
     val Lock = strokeIcon(
         "Lock", 2f,
         "M7 11h10a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2z",

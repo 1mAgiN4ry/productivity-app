@@ -3,6 +3,7 @@ package com.example.productivity
 import android.app.Application
 import android.content.Context
 import android.content.pm.ApplicationInfo
+import com.example.productivity.alerts.HabitNotifier
 import com.example.productivity.alerts.TaskNotifier
 import com.example.productivity.data.AppDatabase
 import com.example.productivity.data.dateChanges
@@ -45,6 +46,7 @@ class AppContainer(context: Context) {
     val habitUndo = HabitUndo()
 
     val taskNotifier = TaskNotifier(context, taskRepository, dateChanges, appScope)
+    val habitNotifier = HabitNotifier(context, habitRepository, dateChanges, appScope)
 
     /** App-wide, not screen-scoped, so a session keeps running in the background. */
     val pomodoroTimer = PomodoroTimer(
@@ -64,8 +66,10 @@ class ProductivityApp : Application() {
         super.onCreate()
         TimerNotifications.createChannels(this)
         TaskNotifier.createChannel(this)
+        HabitNotifier.createChannel(this)
         container = AppContainer(this)
         container.taskNotifier.start()
+        container.habitNotifier.start()
         if ((applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
             loadSampleDataOnce()
         }
