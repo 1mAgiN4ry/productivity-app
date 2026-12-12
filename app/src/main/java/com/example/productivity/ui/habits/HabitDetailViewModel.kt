@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.productivity.data.habits.HabitDetail
 import com.example.productivity.data.habits.HabitRepository
+import com.example.productivity.data.habits.Schedule
 import java.time.LocalDate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -35,6 +36,28 @@ class HabitDetailViewModel(
     /** Ticks or unticks a checkpoint on any day up to today. */
     fun setTick(checkpointId: Long, date: LocalDate, done: Boolean) {
         writes.launch { repo.setTick(checkpointId, date, done) }
+    }
+
+    fun setSchedule(schedule: Schedule) {
+        writes.launch { repo.setSchedule(habitId, schedule) }
+    }
+
+    fun setMinimum(minimum: Int) {
+        writes.launch { repo.setMinimum(habitId, minimum) }
+    }
+
+    fun addCheckpoint(title: String) {
+        if (title.isBlank()) return
+        writes.launch { repo.addCheckpoint(habitId, title) }
+    }
+
+    fun renameCheckpoint(checkpointId: Long, title: String) {
+        writes.launch { repo.renameCheckpoint(checkpointId, title) }
+    }
+
+    /** The page hides Remove when only one is left, so this can't empty a habit. */
+    fun removeCheckpoint(checkpointId: Long) {
+        writes.launch { runCatching { repo.removeCheckpoint(checkpointId) } }
     }
 
     /** The latest typed name not yet saved, and the save waiting for typing to pause. */

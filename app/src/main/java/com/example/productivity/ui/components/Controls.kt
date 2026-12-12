@@ -293,10 +293,17 @@ internal fun AddValue() {
  * shown dimmed. Long names are cut short with "…", and a long list scrolls.
  */
 @Composable
-internal fun <K> DropdownField(label: String, options: List<Pair<K, String>>, selected: K, onSelect: (K) -> Unit) {
+internal fun <K> DropdownField(
+    label: String,
+    options: List<Pair<K, String>>,
+    selected: K,
+    onSelect: (K) -> Unit,
+    /** Whether the first option means "none" (e.g. "No group"), shown muted. */
+    firstIsNone: Boolean = true,
+) {
     var open by remember { mutableStateOf(false) }
     val current = options.firstOrNull { it.first == selected } ?: options.first()
-    val isNone = current == options.first()
+    val isNone = firstIsNone && current == options.first()
     PropertyRow(label, onClick = { open = true }) {
         Box(Modifier.widthIn(max = 220.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -325,7 +332,7 @@ internal fun <K> DropdownField(label: String, options: List<Pair<K, String>>, se
                         text = {
                             Text(
                                 text = name,
-                                style = dmSans(16, FontWeight.Bold, if (i == 0) GruvFg3 else GruvFg0),
+                                style = dmSans(16, FontWeight.Bold, if (firstIsNone && i == 0) GruvFg3 else GruvFg0),
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )

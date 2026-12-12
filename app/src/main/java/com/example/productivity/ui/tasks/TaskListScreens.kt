@@ -51,6 +51,7 @@ import com.example.productivity.ui.components.PrimaryButton
 import com.example.productivity.ui.components.RoundIconToggle
 import com.example.productivity.ui.components.dmMono
 import com.example.productivity.ui.components.dmSans
+import com.example.productivity.ui.components.TextInputDialog
 
 /** Opens whatever is blocking a task: the first blocker, task or group. */
 private fun openBlocker(status: TaskStatus, onOpenTask: (Long) -> Unit, onOpenGroup: (Long) -> Unit) {

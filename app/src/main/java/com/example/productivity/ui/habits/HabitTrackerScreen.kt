@@ -427,7 +427,7 @@ private fun CheckpointTick(label: String, checked: Boolean, onToggle: (Boolean) 
 
 /** The squircle itself: an outline, or filled cream with a tick. */
 @Composable
-private fun SquircleTick(checked: Boolean, size: Dp, modifier: Modifier = Modifier) {
+internal fun SquircleTick(checked: Boolean, size: Dp, modifier: Modifier = Modifier) {
     Box(modifier, contentAlignment = Alignment.Center) {
         Box(
             modifier = Modifier

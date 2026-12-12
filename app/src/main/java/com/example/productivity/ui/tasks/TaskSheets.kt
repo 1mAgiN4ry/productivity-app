@@ -310,35 +310,6 @@ private fun TimeField(
     }
 }
 
-/** A dialog with one text field, e.g. renaming a group. */
-@Composable
-internal fun TextInputDialog(
-    heading: String,
-    initial: String,
-    confirmLabel: String,
-    onConfirm: (String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var text by rememberSaveable { mutableStateOf(initial) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(heading) },
-        text = {
-            OutlinedTextField(
-                value = text,
-                onValueChange = { text = it },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = { onConfirm(text); onDismiss() }, enabled = text.isNotBlank()) { Text(confirmLabel) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-        containerColor = GruvBg1,
-    )
-}
-
 /** Setting a task to Waiting: a required note and an optional check-back date. */
 @Composable
 internal fun WaitingDialog(

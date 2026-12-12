@@ -76,6 +76,9 @@ class HabitHistory(
     /** The first ticked day; nothing earlier needs judging. */
     private val earliest: LocalDate? = ticks.keys.minOrNull()
 
+    /** Whether anything was ticked before [date]; if so, changes made then apply from [date] on. */
+    fun hasTicksBefore(date: LocalDate): Boolean = earliest != null && earliest.isBefore(date)
+
     fun setupOn(date: LocalDate): HabitSetup = setups.lastOrNull { !it.startsOn.isAfter(date) } ?: setups.first()
 
     fun checkpointsOn(date: LocalDate): List<HabitCheckpoint> = checkpoints.filter { it.activeOn(date) }

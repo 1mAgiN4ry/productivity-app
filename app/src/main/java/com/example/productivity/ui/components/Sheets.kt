@@ -34,6 +34,8 @@ import com.example.productivity.ui.theme.GruvBg0Hard
 import com.example.productivity.ui.theme.GruvBg1
 import com.example.productivity.ui.theme.GruvFg0
 import com.example.productivity.ui.theme.GruvFg4
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
 
 // Bottom sheets and their building blocks, shared by the Gruvbox screens.
 
@@ -91,4 +93,33 @@ internal fun TitleField(value: String, onChange: (String) -> Unit, placeholder: 
     )
     // After the field above is in place, so the request can't come too early.
     LaunchedEffect(Unit) { focus.requestFocus() }
+}
+
+/** A dialog with one text field, e.g. renaming a group. */
+@Composable
+internal fun TextInputDialog(
+    heading: String,
+    initial: String,
+    confirmLabel: String,
+    onConfirm: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var text by rememberSaveable { mutableStateOf(initial) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(heading) },
+        text = {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(text); onDismiss() }, enabled = text.isNotBlank()) { Text(confirmLabel) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        containerColor = GruvBg1,
+    )
 }
