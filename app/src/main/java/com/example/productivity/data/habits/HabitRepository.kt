@@ -14,6 +14,7 @@ import java.util.Locale
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.map
 
 /** A habit as the list shows it, today. */
 data class HabitStatus(
@@ -116,7 +117,13 @@ class HabitRepository(
         marks,
     ) { habits, checkpoints, setups, (checks, skips) ->
         val histories = histories(checkpoints, setups, checks, skips)
-        habits.sortedWith(LIST_ORDER).mapNotNull { habit -> histories[habit.id]?.let { habit to it } }
+        habits.filter { it.archivedOn == null }.sortedWith(LIST_ORDER)
+            .mapNotNull { habit -> histories[habit.id]?.let { habit to it } }
+    }
+
+    /** Archived habits, most recently archived first. */
+    val archived: Flow<List<HabitEntity>> = dao.observeHabits().map { habits ->
+        habits.filter { it.archivedOn != null }.sortedWith(compareByDescending<HabitEntity> { it.archivedOn }.then(LIST_ORDER))
     }
 
     /** Every habit in list order, due or not, as of today. */
@@ -128,7 +135,7 @@ class HabitRepository(
         today,
     ) { habits, checkpoints, setups, (checks, skips), today ->
         val histories = histories(checkpoints, setups, checks, skips)
-        habits.sortedWith(LIST_ORDER).mapNotNull { habit ->
+        habits.filter { it.archivedOn == null }.sortedWith(LIST_ORDER).mapNotNull { habit ->
             // Missing only mid-write, between inserting a habit and its setup.
             val history = histories[habit.id] ?: return@mapNotNull null
             val schedule = history.setupOn(today).schedule
@@ -160,7 +167,8 @@ class HabitRepository(
             checkpoints.filter { it.habitId == id },
             setups.filter { it.habitId == id },
             checks,
-            skips.filter { it.habitId == id },
+            // While archived, the days so far count as skipped, as they will once it's back.
+            skips.filter { it.habitId == id } + archivedDays(habit, today).map { HabitSkip(id, it) },
         )[id] ?: return@combine null
         HabitDetail(habit, today, history, history.stats(today))
     }
@@ -278,6 +286,23 @@ class HabitRepository(
                 dao.deleteSkips(habitId, date, date)
             }
         }
+    }
+
+    /** Takes a habit off the list from today, and stops its reminders. */
+    suspend fun archiveHabit(id: Long) = dao.setArchived(id, today())
+
+    /** Puts a habit back on the list. The days it spent archived become skips. */
+    suspend fun unarchiveHabit(id: Long) = db.withTransaction {
+        val habit = dao.getHabit(id) ?: return@withTransaction
+        val days = archivedDays(habit, today()).filter { it.isBefore(today()) }
+        dao.insertSkips(days.map { HabitSkip(id, it) })
+        dao.setArchived(id, null)
+    }
+
+    /** From the day [habit] was archived to [today], or none if it isn't. */
+    private fun archivedDays(habit: HabitEntity, today: LocalDate): List<LocalDate> {
+        val from = habit.archivedOn ?: return emptyList()
+        return generateSequence(from) { it.plusDays(1) }.takeWhile { !it.isAfter(today) }.toList()
     }
 
     /** A daily reminder for a checkpoint, or none. */

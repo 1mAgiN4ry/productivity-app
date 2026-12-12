@@ -70,6 +70,9 @@ interface HabitDao {
     @Query("UPDATE habits SET title = :title WHERE id = :id")
     suspend fun renameHabit(id: Long, title: String)
 
+    @Query("UPDATE habits SET archivedOn = :date WHERE id = :id")
+    suspend fun setArchived(id: Long, date: LocalDate?)
+
     @Query("UPDATE habits SET position = :position WHERE id = :id")
     suspend fun setPosition(id: Long, position: Int)
 

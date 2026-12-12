@@ -2,7 +2,6 @@ package com.example.productivity.ui.habits
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.productivity.data.habits.DeletedHabit
 import com.example.productivity.data.habits.HabitRepository
 import com.example.productivity.data.habits.HabitStatus
 import com.example.productivity.data.habits.Schedule
@@ -23,6 +22,7 @@ data class HabitUiState(
     val all: List<HabitStatus> = emptyList(),
     /** Whether habits not due today are listed too. */
     val showHidden: Boolean = false,
+    val archivedCount: Int = 0,
 ) {
     /** What the list shows: due habits, or all of them while [showHidden]. */
     val shown: List<HabitStatus> get() = if (showHidden) all else all.filter { it.isDue }
@@ -39,14 +39,14 @@ class HabitViewModel(
     private val showHidden = MutableStateFlow(false)
 
     val state: StateFlow<HabitUiState> =
-        combine(repo.habits, repo.today, showHidden) { habits, today, show ->
-            HabitUiState(loading = false, today = today, all = habits, showHidden = show)
+        combine(repo.habits, repo.today, showHidden, repo.archived) { habits, today, show, archived ->
+            HabitUiState(loading = false, today = today, all = habits, showHidden = show, archivedCount = archived.size)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HabitUiState())
 
     fun toggleHidden() = showHidden.update { !it }
 
     /** A habit just deleted on its page, for an Undo snackbar here. */
-    val pendingUndo: StateFlow<DeletedHabit?> = undo.pending
+    val pendingUndo: StateFlow<HabitPageChange?> = undo.pending
 
     fun createHabit(title: String, schedule: Schedule) {
         writes.launch { repo.createHabit(title, schedule) }
@@ -72,12 +72,17 @@ class HabitViewModel(
         writes.launch { repo.reorder(mergeOrder(all, shownIds)) }
     }
 
-    fun undoDelete(deleted: DeletedHabit) {
-        undo.clear(deleted)
-        writes.launch { repo.restoreHabit(deleted) }
+    fun undo(change: HabitPageChange) {
+        undo.clear(change)
+        writes.launch {
+            when (change) {
+                is HabitPageChange.Deleted -> repo.restoreHabit(change.deleted)
+                is HabitPageChange.Archived -> repo.unarchiveHabit(change.habitId)
+            }
+        }
     }
 
-    fun dismissUndo(deleted: DeletedHabit) = undo.clear(deleted)
+    fun dismissUndo(change: HabitPageChange) = undo.clear(change)
 }
 
 /** [all] with the ids in [shownInOrder] rearranged into that order, every other id staying put. */

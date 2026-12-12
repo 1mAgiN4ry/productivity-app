@@ -21,6 +21,8 @@ data class HabitEntity(
     val createdAt: Instant,
     /** Where it sits in the list, set by dragging; ties (e.g. from before reordering existed) fall back to age. */
     @ColumnInfo(defaultValue = "0") val position: Int = 0,
+    /** Set while archived: off the list, no reminders. The days archived count as skipped. */
+    val archivedOn: LocalDate? = null,
 )
 
 /**

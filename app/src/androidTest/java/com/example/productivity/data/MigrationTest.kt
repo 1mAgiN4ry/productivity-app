@@ -152,6 +152,22 @@ class MigrationTest {
         db.close()
     }
 
+    @Test
+    fun version5HabitsAreNotArchived() {
+        helper.createDatabase(TEST_DB, 5).apply {
+            execSQL("INSERT INTO habits (id, title, createdAt, position) VALUES (1, 'Read', 100, 0)")
+            execSQL("INSERT INTO habit_checkpoints (id, habitId, title, position, addedOn) VALUES (1, 1, NULL, 0, 0)")
+            execSQL("INSERT INTO habit_setups (habitId, startsOn, days, timesPerWeek, minimum) VALUES (1, 0, 127, 0, 1)")
+            close()
+        }
+        val db = openCurrent()
+        runBlocking {
+            assertEquals(null, db.habitDao().getHabit(1)!!.archivedOn)
+            assertEquals(listOf("Read"), HabitRepository(db).habits.first().map { it.habit.title })
+        }
+        db.close()
+    }
+
     private fun openCurrent(): AppDatabase =
         Room.databaseBuilder(app, AppDatabase::class.java, TEST_DB)
             .addMigrations(*ALL_MIGRATIONS)

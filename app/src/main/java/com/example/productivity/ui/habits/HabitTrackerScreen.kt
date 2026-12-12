@@ -90,7 +90,7 @@ import kotlinx.coroutines.launch
  * hidden until the eye is on, as blocked tasks are on the Task List.
  */
 @Composable
-fun HabitTrackerScreen(vm: HabitViewModel, onOpenHabit: (Long) -> Unit) {
+fun HabitTrackerScreen(vm: HabitViewModel, onOpenHabit: (Long) -> Unit, onOpenArchived: () -> Unit = {}) {
     val state by vm.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -180,6 +180,19 @@ fun HabitTrackerScreen(vm: HabitViewModel, onOpenHabit: (Long) -> Unit) {
                     }
                 }
                 item(key = "hidden") { HiddenHabitsLink(state.showHidden, state.hiddenCount, vm::toggleHidden) }
+                if (state.archivedCount > 0) {
+                    item(key = "archived") {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(44.dp)
+                                .clickable(role = Role.Button, onClick = onOpenArchived),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("${state.archivedCount} archived", style = dmSans(14, FontWeight.Medium, GruvFg3))
+                        }
+                    }
+                }
             }
             PrimaryButton(
                 text = "New",
@@ -242,18 +255,22 @@ private fun HiddenHabitsLink(showHidden: Boolean, count: Int, onClick: () -> Uni
     }
 }
 
-/** "Deleted …" with Undo, when coming back from deleting a habit on its page. */
+/** "Deleted …" or "Archived …" with Undo, when coming back from doing so on a habit's page. */
 @Composable
 private fun UndoDeleteEffect(vm: HabitViewModel, host: SnackbarHostState) {
     val pending by vm.pendingUndo.collectAsStateWithLifecycle()
     LaunchedEffect(pending) {
-        val deleted = pending ?: return@LaunchedEffect
+        val change = pending ?: return@LaunchedEffect
+        val verb = when (change) {
+            is HabitPageChange.Deleted -> "Deleted"
+            is HabitPageChange.Archived -> "Archived"
+        }
         val result = host.showSnackbar(
-            message = "Deleted “${deleted.habit.title}”",
+            message = "$verb “${change.title}”",
             actionLabel = "Undo",
             duration = SnackbarDuration.Long,
         )
-        if (result == SnackbarResult.ActionPerformed) vm.undoDelete(deleted) else vm.dismissUndo(deleted)
+        if (result == SnackbarResult.ActionPerformed) vm.undo(change) else vm.dismissUndo(change)
     }
 }
 

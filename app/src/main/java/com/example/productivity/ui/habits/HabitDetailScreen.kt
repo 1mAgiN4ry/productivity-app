@@ -112,6 +112,7 @@ fun HabitDetailScreen(vm: HabitDetailViewModel, onBack: () -> Unit) {
     val history = detail.history
     val checkpoints = detail.checkpoints
     val askForNotifications = rememberNotificationPermissionRequest()
+    val archivedOn = detail.habit.archivedOn
 
     val snackbar = remember { SnackbarHostState() }
     UndoRemoveEffect(vm, snackbar)
@@ -132,6 +133,13 @@ fun HabitDetailScreen(vm: HabitDetailViewModel, onBack: () -> Unit) {
                     .padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(24.dp),
             ) {
+                if (archivedOn != null) {
+                    InfoNote(
+                        "Archived on ${archivedOn.format(DateTimeFormatter.ofPattern("EEEE d MMMM", locale))}: " +
+                            "off the list, with no reminders. Unarchive it to pick up where you left off; " +
+                            "the days it was away count as skipped."
+                    )
+                }
                 EditableTitle(
                     initial = detail.habit.title,
                     key = detail.habit.id,
@@ -178,20 +186,23 @@ fun HabitDetailScreen(vm: HabitDetailViewModel, onBack: () -> Unit) {
                     HabitStatsGrid(detail.stats)
                 }
 
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Text(
-                        text = "Delete habit",
-                        style = dmSans(14, FontWeight.Bold, GruvRed),
-                        modifier = Modifier
-                            .heightIn(min = 44.dp)
-                            .clickable(role = Role.Button) {
-                                scope.launch {
-                                    vm.delete()
-                                    onBack()
-                                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                    if (archivedOn == null) {
+                        PageAction("Archive habit", GruvFg0) {
+                            scope.launch {
+                                vm.archive()
+                                onBack()
                             }
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                    )
+                        }
+                    } else {
+                        PageAction("Unarchive", GruvFg0, vm::unarchive)
+                    }
+                    PageAction("Delete habit", GruvRed) {
+                        scope.launch {
+                            vm.delete()
+                            onBack()
+                        }
+                    }
                 }
             }
         }
@@ -553,6 +564,18 @@ private fun HabitReminderDialog(label: String, initial: LocalTime?, onSave: (Loc
             }
         },
         containerColor = GruvBg1,
+    )
+}
+
+@Composable
+private fun PageAction(text: String, color: androidx.compose.ui.graphics.Color, onClick: () -> Unit) {
+    Text(
+        text = text,
+        style = dmSans(14, FontWeight.Bold, color),
+        modifier = Modifier
+            .heightIn(min = 48.dp)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
     )
 }
 

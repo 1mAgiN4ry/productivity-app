@@ -6,6 +6,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.productivity.data.AppDatabase
 import java.time.Clock
 import java.time.DayOfWeek
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -228,5 +229,36 @@ class HabitRepositoryTest {
         val rinse = repo.addCheckpoint(id, "Rinse")
         repo.reorderCheckpoints(listOf(rinse, brush, floss))
         assertEquals(listOf(rinse, brush, floss), status(id).checkpoints.map { it.id })
+    }
+
+    @Test
+    fun archivedHabitsLeaveTheListAndTheirDaysAwayCountAsSkipped() = runBlocking<Unit> {
+        val id = repo.createHabit("Stretch")
+        val checkpoint = only(id)
+        repo.setTick(checkpoint, today.minusDays(1), true)
+        repo.setTick(checkpoint, today, true)
+        repo.archiveHabit(id)
+        assertTrue(repo.habits.first().isEmpty())
+        assertTrue(repo.histories.first().isEmpty())
+        assertEquals(listOf(id), repo.archived.first().map { it.id })
+
+        // Three days later it comes back: the days away (from the day it was archived) were
+        // skipped, so the streak holds. A skipped day that was done still counts as done.
+        val later = HabitRepository(db, Clock.fixed(now.plus(Duration.ofDays(3)), ZoneOffset.UTC), firstDayOfWeek = { DayOfWeek.MONDAY })
+        assertEquals(2, later.detail(id).first()!!.stats.currentStreak)
+        later.unarchiveHabit(id)
+        assertEquals(listOf(today, today.plusDays(1), today.plusDays(2)), db.habitDao().getSkips(id).map { it.date }.sorted())
+        val back = later.habits.first().single()
+        assertEquals(2, back.streak)
+        assertTrue(later.archived.first().isEmpty())
+    }
+
+    @Test
+    fun unarchivingTheSameDaySkipsNothing() = runBlocking<Unit> {
+        val id = repo.createHabit("Stretch")
+        repo.archiveHabit(id)
+        repo.unarchiveHabit(id)
+        assertTrue(db.habitDao().getSkips(id).isEmpty())
+        assertEquals(listOf(id), repo.habits.first().map { it.habit.id })
     }
 }

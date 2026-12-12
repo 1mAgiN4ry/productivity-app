@@ -125,7 +125,24 @@ class HabitDetailViewModel(
     suspend fun delete() {
         titleSave?.cancel()
         unsavedTitle = null
-        writes.launch { repo.deleteHabit(habitId)?.let(undo::offer) }.join()
+        writes.launch { repo.deleteHabit(habitId)?.let { undo.offer(HabitPageChange.Deleted(it)) } }.join()
+    }
+
+    /** The page then closes, and the list offers Undo. */
+    suspend fun archive() {
+        titleSave?.cancel()
+        val title = unsavedTitle
+        unsavedTitle = null
+        writes.launch {
+            title?.let { repo.renameHabit(habitId, it) }
+            repo.archiveHabit(habitId)
+            val habit = state.value.detail?.habit
+            undo.offer(HabitPageChange.Archived(habitId, title ?: habit?.title.orEmpty()))
+        }.join()
+    }
+
+    fun unarchive() {
+        writes.launch { repo.unarchiveHabit(habitId) }
     }
 }
 

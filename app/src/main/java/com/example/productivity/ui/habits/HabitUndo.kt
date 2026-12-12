@@ -5,20 +5,31 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/**
- * Hands a habit deleted on its page (which then closes) to the habit list, so the list can
- * offer "Undo". Like TaskUndo.
- */
-class HabitUndo {
-    private val _pending = MutableStateFlow<DeletedHabit?>(null)
-    val pending: StateFlow<DeletedHabit?> = _pending.asStateFlow()
+/** A change made on a habit's page (which then closes) that the list offers to undo. */
+sealed interface HabitPageChange {
+    val title: String
 
-    fun offer(deleted: DeletedHabit) {
-        _pending.value = deleted
+    data class Deleted(val deleted: DeletedHabit) : HabitPageChange {
+        override val title: String get() = deleted.habit.title
     }
 
-    /** Takes the pending deletion, if it's still [deleted]. */
-    fun clear(deleted: DeletedHabit) {
-        _pending.compareAndSet(deleted, null)
+    data class Archived(val habitId: Long, override val title: String) : HabitPageChange
+}
+
+/**
+ * Hands a habit deleted or archived on its page to the habit list, so the list can offer
+ * "Undo". Like TaskUndo.
+ */
+class HabitUndo {
+    private val _pending = MutableStateFlow<HabitPageChange?>(null)
+    val pending: StateFlow<HabitPageChange?> = _pending.asStateFlow()
+
+    fun offer(change: HabitPageChange) {
+        _pending.value = change
+    }
+
+    /** Takes the pending change, if it's still [change]. */
+    fun clear(change: HabitPageChange) {
+        _pending.compareAndSet(change, null)
     }
 }

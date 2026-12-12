@@ -16,6 +16,7 @@ object HabitRoutes {
     const val GRAPH = "habits"
     const val LIST = "habits/list"
     const val DETAIL = "habits/habit/{habitId}"
+    const val ARCHIVED = "habits/archived"
 
     fun habit(id: Long) = "habits/habit/$id"
 }
@@ -26,7 +27,18 @@ fun NavGraphBuilder.habitGraph(nav: NavController) {
             val c = container()
             val vm = viewModel { HabitViewModel(c.habitRepository, c.habitUndo, c.appScope) }
             GruvboxTheme {
-                HabitTrackerScreen(vm, onOpenHabit = { nav.navigate(HabitRoutes.habit(it)) })
+                HabitTrackerScreen(
+                    vm,
+                    onOpenHabit = { nav.navigate(HabitRoutes.habit(it)) },
+                    onOpenArchived = { nav.navigate(HabitRoutes.ARCHIVED) },
+                )
+            }
+        }
+        composable(HabitRoutes.ARCHIVED) { entry ->
+            val c = container()
+            val vm = viewModel { ArchivedHabitsViewModel(c.habitRepository) }
+            GruvboxTheme {
+                ArchivedHabitsScreen(vm, onBack = nav.backFrom(entry), onOpenHabit = { nav.navigate(HabitRoutes.habit(it)) })
             }
         }
         composable(

@@ -30,12 +30,13 @@ import com.example.productivity.data.tasks.TaskEntity
         HabitCheck::class,
         HabitSkip::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 1, to = 2), // Adds the habit tables.
         AutoMigration(from = 2, to = 3), // Adds habits.position, for reordering.
         AutoMigration(from = 4, to = 5), // Adds habit_skips and checkpoint reminders.
+        AutoMigration(from = 5, to = 6), // Adds habits.archivedOn.
     ],
 )
 @TypeConverters(Converters::class)
