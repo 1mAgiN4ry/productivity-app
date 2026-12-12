@@ -29,7 +29,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TimeInput
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.TimePickerDefaults
+import androidx.compose.material3.TimePickerLayoutType
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -50,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import android.text.format.DateFormat
 import com.example.productivity.data.tasks.GroupEntity
 import com.example.productivity.data.tasks.Reminder
+import com.example.productivity.ui.theme.GruvBg0
 import com.example.productivity.ui.theme.GruvBg0Hard
 import com.example.productivity.ui.theme.GruvBg1
 import com.example.productivity.ui.theme.GruvBg2
@@ -183,7 +186,12 @@ internal fun ReminderDialog(initial: Reminder?, onSave: (Reminder?) -> Unit, onD
         onDismissRequest = onDismiss,
         title = { Text("Reminder") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            // Scrolls on short screens: the dial is tall.
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
                 ToggleChips(
                     options = REMINDER_DAYS,
                     selected = setOf(days),
@@ -191,7 +199,20 @@ internal fun ReminderDialog(initial: Reminder?, onSave: (Reminder?) -> Unit, onD
                     onToggle = { days = it },
                     role = Role.RadioButton,
                 )
-                TimeInput(state = time)
+                // The clock dial, not TimeInput: typing into TimeInput's two-digit fields is
+                // easily ignored or sent to the wrong field depending on the cursor, and a field
+                // left empty silently saves as 00. Tapping an hour then a minute has neither problem.
+                TimePicker(
+                    state = time,
+                    layoutType = TimePickerLayoutType.Vertical,
+                    // AM/PM in the cream of the selected chips, not the theme's default maroon.
+                    colors = TimePickerDefaults.colors(
+                        periodSelectorSelectedContainerColor = GruvFg0,
+                        periodSelectorSelectedContentColor = GruvBg0,
+                        periodSelectorUnselectedContentColor = GruvFg3,
+                        periodSelectorBorderColor = GruvFg3,
+                    ),
+                )
             }
         },
         confirmButton = {
