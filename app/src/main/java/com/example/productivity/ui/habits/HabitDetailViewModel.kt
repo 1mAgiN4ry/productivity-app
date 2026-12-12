@@ -4,11 +4,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.productivity.data.habits.HabitDetail
 import com.example.productivity.data.habits.HabitRepository
+import com.example.productivity.data.habits.RemovedCheckpoint
 import com.example.productivity.data.habits.Schedule
 import java.time.LocalDate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
@@ -55,9 +57,30 @@ class HabitDetailViewModel(
         writes.launch { repo.renameCheckpoint(checkpointId, title) }
     }
 
+    private val _removed = MutableStateFlow<RemovedCheckpoint?>(null)
+
+    /** The checkpoint just removed, while the page offers Undo. */
+    val removed: StateFlow<RemovedCheckpoint?> = _removed
+
     /** The page hides Remove when only one is left, so this can't empty a habit. */
     fun removeCheckpoint(checkpointId: Long) {
-        writes.launch { runCatching { repo.removeCheckpoint(checkpointId) } }
+        writes.launch {
+            runCatching { repo.removeCheckpoint(checkpointId) }.getOrNull()?.let { _removed.value = it }
+        }
+    }
+
+    fun undoRemove(removed: RemovedCheckpoint) {
+        _removed.compareAndSet(removed, null)
+        writes.launch { repo.restoreCheckpoint(removed) }
+    }
+
+    fun dismissRemoved(removed: RemovedCheckpoint) {
+        _removed.compareAndSet(removed, null)
+    }
+
+    /** [orderedIds]: today's checkpoints, top to bottom. */
+    fun reorderCheckpoints(orderedIds: List<Long>) {
+        writes.launch { repo.reorderCheckpoints(orderedIds) }
     }
 
     /** The latest typed name not yet saved, and the save waiting for typing to pause. */

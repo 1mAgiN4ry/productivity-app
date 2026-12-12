@@ -2,6 +2,7 @@ package com.example.productivity.ui.habits
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,25 +17,39 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.productivity.data.habits.HabitCheckpoint
 import com.example.productivity.data.habits.HabitDetail
 import com.example.productivity.ui.components.AppIcons
 import com.example.productivity.ui.components.AppSheet
+import com.example.productivity.ui.components.AppSnackbar
 import com.example.productivity.ui.components.DropdownField
 import com.example.productivity.ui.components.EditableTitle
 import com.example.productivity.ui.components.InfoNote
@@ -46,6 +61,7 @@ import com.example.productivity.ui.components.TextInputDialog
 import com.example.productivity.ui.components.bottomRule
 import com.example.productivity.ui.components.dmSans
 import com.example.productivity.ui.theme.GruvBg0
+import com.example.productivity.ui.theme.GruvBg1
 import com.example.productivity.ui.theme.GruvBg2
 import com.example.productivity.ui.theme.GruvFg0
 import com.example.productivity.ui.theme.GruvFg3
@@ -82,88 +98,95 @@ fun HabitDetailScreen(vm: HabitDetailViewModel, onBack: () -> Unit) {
     val history = detail.history
     val checkpoints = detail.checkpoints
 
-    Column(Modifier.fillMaxSize().background(GruvBg0)) {
-        Row(
-            modifier = Modifier.fillMaxWidth().height(64.dp).padding(start = 14.dp, end = 14.dp, top = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            PlainIconButton(AppIcons.ChevronLeft, "Back to habits", onBack)
-        }
+    val snackbar = remember { SnackbarHostState() }
+    UndoRemoveEffect(vm, snackbar)
 
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .verticalScroll(rememberScrollState())
-                .padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(24.dp),
-        ) {
-            EditableTitle(
-                initial = detail.habit.title,
-                key = detail.habit.id,
-                description = "Habit name",
-                onChange = vm::rename,
-            )
+    Box(Modifier.fillMaxSize().background(GruvBg0)) {
+        Column(Modifier.fillMaxSize()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().height(64.dp).padding(start = 14.dp, end = 14.dp, top = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                PlainIconButton(AppIcons.ChevronLeft, "Back to habits", onBack)
+            }
 
-            Column {
-                PropertyRow("Schedule", onClick = { dialog = PageDialog.Schedule }) {
-                    Text(describe(detail.setup.schedule, locale), style = dmSans(16, FontWeight.Medium))
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(24.dp),
+            ) {
+                EditableTitle(
+                    initial = detail.habit.title,
+                    key = detail.habit.id,
+                    description = "Habit name",
+                    onChange = vm::rename,
+                )
+
+                Column {
+                    PropertyRow("Schedule", onClick = { dialog = PageDialog.Schedule }) {
+                        Text(describe(detail.setup.schedule, locale), style = dmSans(16, FontWeight.Medium))
+                    }
+                    if (checkpoints.size > 1) {
+                        DropdownField(
+                            label = "Counts as done",
+                            options = (1..checkpoints.size).map {
+                                it to if (it == checkpoints.size) "All ${checkpoints.size}" else "Any $it of ${checkpoints.size}"
+                            },
+                            selected = history.minimumOn(detail.today),
+                            onSelect = vm::setMinimum,
+                            firstIsNone = false,
+                        )
+                    }
                 }
-                if (checkpoints.size > 1) {
-                    DropdownField(
-                        label = "Counts as done",
-                        options = (1..checkpoints.size).map {
-                            it to if (it == checkpoints.size) "All ${checkpoints.size}" else "Any $it of ${checkpoints.size}"
-                        },
-                        selected = history.minimumOn(detail.today),
-                        onSelect = vm::setMinimum,
-                        firstIsNone = false,
+
+                CheckpointsSection(
+                    detail = detail,
+                    onRename = { dialog = PageDialog.RenameCheckpoint(it) },
+                    onRemove = vm::removeCheckpoint,
+                    onReorder = vm::reorderCheckpoints,
+                    onAdd = { dialog = PageDialog.AddCheckpoint },
+                )
+
+                HabitCalendar(
+                    today = detail.today,
+                    stateOf = history::dayState,
+                    isScheduled = history::isScheduled,
+                    onDayClick = { date ->
+                        val onDay = history.checkpointsOn(date)
+                        val single = onDay.singleOrNull()
+                        if (single != null) {
+                            vm.setTick(single.id, date, single.id !in history.ticksOn(date))
+                        } else if (onDay.isNotEmpty()) {
+                            dialog = PageDialog.Day(date.toEpochDay())
+                        }
+                    },
+                )
+
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SectionLabel("Stats")
+                    HabitStatsGrid(detail.stats)
+                }
+
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Text(
+                        text = "Delete habit",
+                        style = dmSans(14, FontWeight.Bold, GruvRed),
+                        modifier = Modifier
+                            .heightIn(min = 44.dp)
+                            .clickable(role = Role.Button) {
+                                scope.launch {
+                                    vm.delete()
+                                    onBack()
+                                }
+                            }
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
                     )
                 }
             }
-
-            CheckpointsSection(
-                detail = detail,
-                onRename = { dialog = PageDialog.RenameCheckpoint(it) },
-                onRemove = vm::removeCheckpoint,
-                onAdd = { dialog = PageDialog.AddCheckpoint },
-            )
-
-            HabitCalendar(
-                today = detail.today,
-                stateOf = history::dayState,
-                isScheduled = history::isScheduled,
-                onDayClick = { date ->
-                    val onDay = history.checkpointsOn(date)
-                    val single = onDay.singleOrNull()
-                    if (single != null) {
-                        vm.setTick(single.id, date, single.id !in history.ticksOn(date))
-                    } else if (onDay.isNotEmpty()) {
-                        dialog = PageDialog.Day(date.toEpochDay())
-                    }
-                },
-            )
-
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SectionLabel("Stats")
-                HabitStatsGrid(detail.stats)
-            }
-
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Text(
-                    text = "Delete habit",
-                    style = dmSans(14, FontWeight.Bold, GruvRed),
-                    modifier = Modifier
-                        .heightIn(min = 44.dp)
-                        .clickable(role = Role.Button) {
-                            scope.launch {
-                                vm.delete()
-                                onBack()
-                            }
-                        }
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                )
-            }
         }
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp)) { AppSnackbar(it) }
     }
 
     when (val open = dialog) {
@@ -209,24 +232,50 @@ fun HabitDetailScreen(vm: HabitDetailViewModel, onBack: () -> Unit) {
 
 /**
  * The habit's checkpoints today: tap one to rename it, × to remove it (when there's more than
- * one). A plain habit's single checkpoint shows the habit's own name until it's given one.
+ * one), long-press and drag to reorder. A plain habit's single checkpoint shows the habit's own
+ * name until it's given one.
  */
 @Composable
 private fun CheckpointsSection(
     detail: HabitDetail,
     onRename: (Long) -> Unit,
     onRemove: (Long) -> Unit,
+    onReorder: (List<Long>) -> Unit,
     onAdd: () -> Unit,
 ) {
-    val checkpoints = detail.checkpoints
+    val drag = remember { ColumnDrag() }
+    val ids = detail.checkpoints.map { it.id }
+    // A fresh order from the database replaces the one shown since the drop.
+    LaunchedEffect(ids) { if (drag.draggingId == null) drag.order = null }
+    val checkpoints = drag.arrange(detail.checkpoints) { it.id }
+    val currentIds by rememberUpdatedState(checkpoints.map { it.id })
+
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         SectionLabel("Checkpoints")
         Column {
-            for (checkpoint in checkpoints) {
+            checkpoints.forEachIndexed { index, checkpoint ->
+                val id = checkpoint.id
+                val dragging = drag.draggingId == id
                 CheckpointRow(
                     label = checkpoint.label(detail),
-                    onClick = { onRename(checkpoint.id) },
-                    onRemove = if (checkpoints.size > 1) ({ onRemove(checkpoint.id) }) else null,
+                    dragging = dragging,
+                    onClick = { onRename(id) },
+                    onRemove = if (checkpoints.size > 1) ({ onRemove(id) }) else null,
+                    onMoveUp = if (index > 0) ({ onReorder(currentIds.moved(index, index - 1)) }) else null,
+                    onMoveDown = if (index < checkpoints.lastIndex) ({ onReorder(currentIds.moved(index, index + 1)) }) else null,
+                    modifier = Modifier
+                        .then(if (dragging) Modifier.zIndex(1f).graphicsLayer { translationY = drag.offset } else Modifier)
+                        .pointerInput(id) {
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = { drag.start(id, currentIds, size.height.toFloat()) },
+                                onDrag = { change, amount ->
+                                    change.consume()
+                                    drag.drag(amount.y)
+                                },
+                                onDragEnd = { drag.finish()?.let(onReorder) },
+                                onDragCancel = { drag.finish()?.let(onReorder) },
+                            )
+                        },
                 )
             }
             Row(
@@ -247,15 +296,92 @@ private fun CheckpointsSection(
     }
 }
 
+/**
+ * Drag-to-reorder for a short, plain column of equal-height rows: the held row swaps with its
+ * neighbour once it has moved half a row, and the order is saved on drop.
+ */
+private class ColumnDrag {
+    var draggingId by mutableStateOf<Long?>(null)
+        private set
+    var order by mutableStateOf<List<Long>?>(null)
+    var offset by mutableFloatStateOf(0f)
+        private set
+    private var rowHeight = 1f
+
+    fun <T> arrange(items: List<T>, id: (T) -> Long): List<T> {
+        val ids = order ?: return items
+        val byId = items.associateBy(id)
+        return if (ids.size == items.size && ids.all(byId::containsKey)) ids.map(byId::getValue) else items
+    }
+
+    fun start(id: Long, ids: List<Long>, height: Float) {
+        draggingId = id
+        order = ids
+        offset = 0f
+        rowHeight = height.coerceAtLeast(1f)
+    }
+
+    fun drag(dy: Float) {
+        val id = draggingId ?: return
+        val ids = order ?: return
+        offset += dy
+        val from = ids.indexOf(id)
+        if (offset > rowHeight / 2 && from < ids.lastIndex) {
+            order = ids.moved(from, from + 1)
+            offset -= rowHeight
+        } else if (offset < -rowHeight / 2 && from > 0) {
+            order = ids.moved(from, from - 1)
+            offset += rowHeight
+        }
+    }
+
+    fun finish(): List<Long>? {
+        val started = draggingId ?: return null
+        draggingId = null
+        offset = 0f
+        return order?.takeIf { started in it }
+    }
+}
+
+/** "Removed “Floss”" with Undo. */
+@Composable
+private fun UndoRemoveEffect(vm: HabitDetailViewModel, host: SnackbarHostState) {
+    val pending by vm.removed.collectAsStateWithLifecycle()
+    LaunchedEffect(pending) {
+        val removed = pending ?: return@LaunchedEffect
+        val result = host.showSnackbar(
+            message = "Removed “${removed.checkpoint.title ?: "checkpoint"}”",
+            actionLabel = "Undo",
+            duration = SnackbarDuration.Long,
+        )
+        if (result == SnackbarResult.ActionPerformed) vm.undoRemove(removed) else vm.dismissRemoved(removed)
+    }
+}
+
 private fun HabitCheckpoint.label(detail: HabitDetail) = title ?: detail.habit.title
 
 @Composable
-private fun CheckpointRow(label: String, onClick: () -> Unit, onRemove: (() -> Unit)?) {
+private fun CheckpointRow(
+    label: String,
+    dragging: Boolean,
+    onClick: () -> Unit,
+    onRemove: (() -> Unit)?,
+    onMoveUp: (() -> Unit)?,
+    onMoveDown: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 52.dp)
+            .background(if (dragging) GruvBg1 else GruvBg0)
             .clickable(role = Role.Button, onClickLabel = "Rename", onClick = onClick)
+            .semantics {
+                customActions = listOfNotNull(
+                    onMoveUp?.let { CustomAccessibilityAction("Move up") { it(); true } },
+                    onMoveDown?.let { CustomAccessibilityAction("Move down") { it(); true } },
+                )
+            }
             .bottomRule(GruvBg2),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -325,3 +451,5 @@ private val PageDialogSaver = androidx.compose.runtime.saveable.Saver<PageDialog
         }
     },
 )
+
+private fun <T> List<T>.moved(from: Int, to: Int): List<T> = toMutableList().apply { add(to, removeAt(from)) }

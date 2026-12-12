@@ -44,6 +44,14 @@ data class HabitDetail(
     val checkpoints: List<HabitCheckpoint> get() = history.checkpointsOn(today)
 }
 
+/** A removed checkpoint as it was, and, if it was deleted outright, its ticks. */
+data class RemovedCheckpoint(
+    val checkpoint: HabitCheckpoint,
+    val checks: List<HabitCheck>,
+    /** Deleted, rather than ended today so past days keep it. */
+    val deleted: Boolean,
+)
+
 /** Everything removed with a habit, so the deletion can be undone. */
 data class DeletedHabit(
     val habit: HabitEntity,
@@ -173,18 +181,40 @@ class HabitRepository(
         dao.updateCheckpoint(checkpoint.copy(title = title.trim().ifEmpty { null }))
     }
 
-    /** Past days keep it (and their ticks on it) unless it was added today or there's no history. Can't remove the last one. */
-    suspend fun removeCheckpoint(id: Long) = db.withTransaction {
-        val checkpoint = dao.getCheckpoint(id) ?: return@withTransaction
+    /**
+     * Past days keep it (and their ticks on it) unless it was added today or there's no history.
+     * Can't remove the last one. Returns what [restoreCheckpoint] needs to undo it.
+     */
+    suspend fun removeCheckpoint(id: Long): RemovedCheckpoint? = db.withTransaction {
+        val checkpoint = dao.getCheckpoint(id) ?: return@withTransaction null
         val today = today()
         val others = dao.getCheckpoints(checkpoint.habitId).filter { it.id != id && it.activeOn(today) }
         require(others.isNotEmpty()) { "A habit needs at least one checkpoint" }
         val from = changesFrom(checkpoint.habitId)
         if (from == BEGINNING || !checkpoint.addedOn.isBefore(today)) {
+            val checks = dao.getChecks(checkpoint.habitId).filter { it.checkpointId == id }
             dao.deleteCheckpoint(id)
+            RemovedCheckpoint(checkpoint, checks, deleted = true)
         } else {
             dao.updateCheckpoint(checkpoint.copy(removedOn = today))
+            RemovedCheckpoint(checkpoint, emptyList(), deleted = false)
         }
+    }
+
+    suspend fun restoreCheckpoint(removed: RemovedCheckpoint) = db.withTransaction {
+        // The habit may have gone meanwhile.
+        dao.getHabit(removed.checkpoint.habitId) ?: return@withTransaction
+        if (removed.deleted) {
+            dao.insertCheckpoints(listOf(removed.checkpoint))
+            dao.insertChecks(removed.checks)
+        } else {
+            dao.updateCheckpoint(removed.checkpoint)
+        }
+    }
+
+    /** [orderedIds]: today's checkpoints, top to bottom. */
+    suspend fun reorderCheckpoints(orderedIds: List<Long>) = db.withTransaction {
+        orderedIds.forEachIndexed { index, id -> dao.setCheckpointPosition(id, index) }
     }
 
     suspend fun deleteHabit(id: Long): DeletedHabit? = db.withTransaction {

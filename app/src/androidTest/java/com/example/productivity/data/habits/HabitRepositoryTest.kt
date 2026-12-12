@@ -189,4 +189,44 @@ class HabitRepositoryTest {
         assertEquals(2, restored.minimum)
         assertTrue(restored.doneToday)
     }
+
+    @Test
+    fun removingACheckpointWithoutHistoryCanBeUndoneWithItsTicks() = runBlocking<Unit> {
+        val id = repo.createHabit("Teeth")
+        val floss = repo.addCheckpoint(id, "Floss")
+        repo.setTick(floss, today, true)
+
+        val removed = repo.removeCheckpoint(floss)!!
+        assertTrue(removed.deleted)
+        assertEquals(1, status(id).checkpoints.size)
+
+        repo.restoreCheckpoint(removed)
+        assertEquals(listOf(null, "Floss"), status(id).checkpoints.map { it.title })
+        assertTrue(floss in status(id).tickedToday)
+    }
+
+    @Test
+    fun removingACheckpointWithHistoryEndsItTodayAndUndoBringsItBack() = runBlocking<Unit> {
+        val id = repo.createHabit("Teeth")
+        val brush = only(id)
+        val floss = repo.addCheckpoint(id, "Floss")
+        repo.setTick(brush, today.minusDays(1), true)
+
+        val removed = repo.removeCheckpoint(floss)!!
+        assertFalse(removed.deleted)
+        assertEquals(listOf(brush), status(id).checkpoints.map { it.id })
+
+        repo.restoreCheckpoint(removed)
+        assertEquals(listOf(brush, floss), status(id).checkpoints.map { it.id })
+    }
+
+    @Test
+    fun checkpointsKeepTheOrderTheyAreDraggedInto() = runBlocking<Unit> {
+        val id = repo.createHabit("Teeth")
+        val brush = only(id)
+        val floss = repo.addCheckpoint(id, "Floss")
+        val rinse = repo.addCheckpoint(id, "Rinse")
+        repo.reorderCheckpoints(listOf(rinse, brush, floss))
+        assertEquals(listOf(rinse, brush, floss), status(id).checkpoints.map { it.id })
+    }
 }

@@ -81,6 +81,9 @@ interface HabitDao {
     @Update
     suspend fun updateCheckpoint(checkpoint: HabitCheckpoint)
 
+    @Query("UPDATE habit_checkpoints SET position = :position WHERE id = :id")
+    suspend fun setCheckpointPosition(id: Long, position: Int)
+
     @Query("DELETE FROM habit_checkpoints WHERE id = :id")
     suspend fun deleteCheckpoint(id: Long)
 
