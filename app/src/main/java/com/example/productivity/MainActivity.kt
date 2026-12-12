@@ -27,6 +27,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -38,6 +39,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.productivity.navigation.Screen
 import com.example.productivity.ui.screens.HabitTrackerScreen
+import com.example.productivity.ui.screens.HabitViewModel
 import com.example.productivity.ui.screens.PomodoroViewModel
 import com.example.productivity.ui.screens.PomodoroScreen
 import com.example.productivity.ui.screens.SettingsScreen
@@ -49,6 +51,7 @@ import com.example.productivity.ui.theme.GruvBg0
 import com.example.productivity.ui.theme.GruvFg0
 import com.example.productivity.ui.theme.GruvFg3
 import com.example.productivity.ui.theme.PomodoroInk
+import com.example.productivity.ui.theme.GruvboxTheme
 import com.example.productivity.ui.theme.ProductivityAppTheme
 
 class MainActivity : ComponentActivity() {
@@ -125,7 +128,8 @@ fun MainAppScreen(openRequest: OpenRequest? = null) {
     val activeScreen = Screen.items.firstOrNull { screen ->
         destination?.hierarchy?.any { it.route == screen.route } == true
     } ?: Screen.Pomodoro
-    val onTasks = activeScreen == Screen.TaskList
+    /** The screens styled after the Task List design: dark Gruvbox, navbar included. */
+    val onGruvbox = activeScreen == Screen.TaskList || activeScreen == Screen.HabitTracker
     // Task detail is full-screen, as in the design.
     val showNavbar = destination?.route != TaskRoutes.DETAIL
 
@@ -147,9 +151,9 @@ fun MainAppScreen(openRequest: OpenRequest? = null) {
         label = "NavbarColorAnimation"
     )
 
-    // Pomodoro's saturated modes and the dark task screens need light status/nav bar icons.
+    // Pomodoro's saturated modes and the dark Gruvbox screens need light status/nav bar icons.
     val view = LocalView.current
-    val lightSystemBars = !onPomodoro && !onTasks && !isDark
+    val lightSystemBars = !onPomodoro && !onGruvbox && !isDark
     if (!view.isInEditMode) {
         LaunchedEffect(lightSystemBars) {
             val window = (view.context as Activity).window
@@ -179,7 +183,7 @@ fun MainAppScreen(openRequest: OpenRequest? = null) {
                         unselectedIconColor = PomodoroInk.copy(alpha = 0.7f),
                         unselectedTextColor = PomodoroInk.copy(alpha = 0.7f)
                     )
-                } else if (onTasks) {
+                } else if (onGruvbox) {
                     // Gruvbox, as in the Task List design.
                     NavigationBarItemDefaults.colors(
                         indicatorColor = GruvFg0,
@@ -262,7 +266,9 @@ fun MainAppScreen(openRequest: OpenRequest? = null) {
                 showPomodoro()
             })
             composable(Screen.HabitTracker.route) {
-                HabitTrackerScreen()
+                val c = (LocalContext.current.applicationContext as ProductivityApp).container
+                val vm = viewModel { HabitViewModel(c.habitRepository, c.appScope) }
+                GruvboxTheme { HabitTrackerScreen(vm) }
             }
             composable(Screen.Settings.route) {
                 SettingsScreen()

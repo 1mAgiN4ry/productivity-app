@@ -96,7 +96,7 @@ internal fun AddToGroupSheet(
 }
 
 @Composable
-private fun SheetBody(content: @Composable () -> Unit) {
+internal fun SheetBody(content: @Composable () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -154,7 +154,7 @@ private fun TaskForm(
 
 /** Just a title and a button, e.g. for a new group. */
 @Composable
-private fun TitleForm(placeholder: String, buttonLabel: String, onCreate: (String) -> Unit) {
+internal fun TitleForm(placeholder: String, buttonLabel: String, onCreate: (String) -> Unit) {
     var title by rememberSaveable { mutableStateOf("") }
     val create = { if (title.isNotBlank()) onCreate(title) }
     TitleField(title, { title = it }, placeholder, onDone = create)

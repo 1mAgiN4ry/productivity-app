@@ -39,8 +39,9 @@ sealed class Screen(
         route = "habits",
         title = "Habit Tracker",
         icon = Icons.Filled.Refresh,
-        lightColor = Color(0xFFE8F5E9), // Emerald green tint
-        darkColor = Color(0xFF1E3B2B),
+        // Dark Gruvbox, matching the Task List.
+        lightColor = GruvBg0,
+        darkColor = GruvBg0,
     )
 
     object Settings : Screen(
