@@ -57,7 +57,6 @@ import com.example.productivity.ui.components.EmptyMessage
 import com.example.productivity.ui.components.PrimaryButton
 import com.example.productivity.ui.components.SheetBody
 import com.example.productivity.ui.components.SquircleShape
-import com.example.productivity.ui.components.TitleForm
 import com.example.productivity.ui.components.bottomRule
 import com.example.productivity.ui.components.dmMono
 import com.example.productivity.ui.components.dmSans
@@ -66,8 +65,23 @@ import com.example.productivity.ui.theme.GruvBg1
 import com.example.productivity.ui.theme.GruvBg2
 import com.example.productivity.ui.theme.GruvFg0
 import com.example.productivity.ui.theme.GruvYellow
+import com.example.productivity.ui.theme.GruvFg3
+import com.example.productivity.ui.components.TitleField
+import com.example.productivity.ui.components.RoundIconToggle
+import com.example.productivity.data.habits.Schedule
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.draw.alpha
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 
-/** Daily habits: tick today with the squircle, tap a habit to open it, long-press and drag to reorder. */
+/**
+ * Habits due today: tick with the squircles, tap a habit to open it, long-press and drag to
+ * reorder. Habits not due today (a day off their schedule, or a weekly target already met) are
+ * hidden until the eye is on, as blocked tasks are on the Task List.
+ */
 @Composable
 fun HabitTrackerScreen(vm: HabitViewModel, onOpenHabit: (Long) -> Unit) {
     val state by vm.state.collectAsStateWithLifecycle()
@@ -78,22 +92,31 @@ fun HabitTrackerScreen(vm: HabitViewModel, onOpenHabit: (Long) -> Unit) {
 
     UndoDeleteEffect(vm, snackbar)
     // A fresh order from the database replaces the one shown since the drop.
-    LaunchedEffect(state.habits) { if (reorder.draggingId == null) reorder.order = null }
+    LaunchedEffect(state.shown) { if (reorder.draggingId == null) reorder.order = null }
 
-    val habits = reorder.arrange(state.habits)
+    val habits = reorder.arrange(state.shown)
     // Read by drag gestures, which outlive a single composition.
     val currentIds by rememberUpdatedState(habits.ids())
 
     Box(Modifier.fillMaxSize().background(GruvBg0)) {
         Column(Modifier.fillMaxSize()) {
-            Text(
-                "Habits",
-                style = dmSans(28, FontWeight.Bold),
+            Row(
                 modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 28.dp, bottom = 16.dp),
-            )
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Habits", style = dmSans(28, FontWeight.Bold), modifier = Modifier.weight(1f))
+                RoundIconToggle(
+                    icon = AppIcons.Eye,
+                    description = "Show habits not due today",
+                    pressed = state.showHidden,
+                    onClick = vm::toggleHidden,
+                )
+            }
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState) {
-                if (!state.loading && habits.isEmpty()) {
+                if (!state.loading && state.all.isEmpty()) {
                     item(key = "empty") { EmptyMessage("No habits yet. Tap New to add one, then tick it off each day.") }
+                } else if (!state.loading && habits.isEmpty()) {
+                    item(key = "empty") { EmptyMessage("Nothing due today.") }
                 }
                 items(habits, key = { it.habit.id }) { status ->
                     val id = status.habit.id
@@ -102,7 +125,7 @@ fun HabitTrackerScreen(vm: HabitViewModel, onOpenHabit: (Long) -> Unit) {
                     HabitRow(
                         status = status,
                         dragging = dragging,
-                        onToggle = { vm.setTick(status.checkpoints.first().id, state.today, it) },
+                        onTick = { checkpointId, done -> vm.setTick(checkpointId, state.today, done) },
                         onOpen = { onOpenHabit(id) },
                         onMoveUp = if (index > 0) ({ vm.reorder(habits.ids().moved(index, index - 1)) }) else null,
                         onMoveDown = if (index < habits.lastIndex) ({ vm.reorder(habits.ids().moved(index, index + 1)) }) else null,
@@ -127,6 +150,7 @@ fun HabitTrackerScreen(vm: HabitViewModel, onOpenHabit: (Long) -> Unit) {
                             },
                     )
                 }
+                item(key = "hidden") { HiddenHabitsLink(state.showHidden, state.hiddenCount, vm::toggleHidden) }
             }
             PrimaryButton(
                 text = "New",
@@ -139,15 +163,53 @@ fun HabitTrackerScreen(vm: HabitViewModel, onOpenHabit: (Long) -> Unit) {
     }
 
     if (creating) {
-        AppSheet(onDismiss = { creating = false }) {
-            SheetBody {
-                Text("New habit", style = dmSans(22, FontWeight.Bold))
-                TitleForm("e.g. Stretch for 10 minutes", "Create habit") {
-                    vm.createHabit(it)
-                    creating = false
-                }
-            }
+        NewHabitSheet(
+            onCreate = { title, schedule ->
+                vm.createHabit(title, schedule)
+                creating = false
+            },
+            onDismiss = { creating = false },
+        )
+    }
+}
+
+/** A name and how often. Checkpoints and the minimum are set on the habit's page. */
+@Composable
+private fun NewHabitSheet(onCreate: (String, Schedule) -> Unit, onDismiss: () -> Unit) {
+    var title by rememberSaveable { mutableStateOf("") }
+    var schedule by rememberSaveable(stateSaver = ScheduleSaver) { mutableStateOf<Schedule>(Schedule.Daily) }
+    val create = { if (title.isNotBlank()) onCreate(title, schedule) }
+    AppSheet(onDismiss) {
+        SheetBody {
+            Text("New habit", style = dmSans(22, FontWeight.Bold))
+            TitleField(title, { title = it }, "e.g. Stretch for 10 minutes", onDone = create)
+            SchedulePicker(schedule) { schedule = it }
+            PrimaryButton("Create habit", onClick = create, enabled = title.isNotBlank())
         }
+    }
+}
+
+/** "3 not due today" with an eye, or "Hide habits not due today" while they're shown. */
+@Composable
+private fun HiddenHabitsLink(showHidden: Boolean, count: Int, onClick: () -> Unit) {
+    if (count == 0) return
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp)
+            .height(44.dp)
+            .clickable(role = Role.Button, onClick = onClick),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (!showHidden) {
+            Icon(AppIcons.Eye, contentDescription = null, tint = GruvFg3, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+        }
+        Text(
+            if (showHidden) "Hide habits not due today" else "$count not due today",
+            style = dmSans(14, FontWeight.Medium, GruvFg3),
+        )
     }
 }
 
@@ -239,20 +301,22 @@ private class Reorder(private val list: LazyListState) {
 }
 
 /**
- * The squircle ticks today; the rest of the row opens the habit. Screen readers get Move up and
- * Move down in place of dragging.
+ * A plain habit has one squircle on the left. One with several checkpoints shows how many are
+ * ticked on the left and a labelled squircle for each beneath its name. The rest of the row
+ * opens the habit. Screen readers get Move up and Move down in place of dragging.
  */
+@OptIn(ExperimentalLayoutApi::class) // FlowRow, stable from Compose 1.8
 @Composable
 private fun HabitRow(
     status: HabitStatus,
     dragging: Boolean,
-    onToggle: (Boolean) -> Unit,
+    onTick: (checkpointId: Long, done: Boolean) -> Unit,
     onOpen: () -> Unit,
     onMoveUp: (() -> Unit)?,
     onMoveDown: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
-    val done = status.doneToday
+    val single = status.checkpoints.singleOrNull()
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -266,37 +330,114 @@ private fun HabitRow(
                 )
             }
             .bottomRule(GruvBg2)
+            .alpha(if (status.isDue) 1f else 0.55f)
             .padding(start = 12.dp, end = 24.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        // A 48dp touch target around the 24dp squircle.
-        Box(
-            modifier = Modifier
-                .size(48.dp)
-                .toggleable(value = done, role = Role.Checkbox, onValueChange = onToggle)
-                .semantics {
-                    contentDescription = "Done today"
-                    stateDescription = if (done) "Ticked" else "Not ticked"
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(24.dp)
-                    .clip(SquircleShape)
-                    .background(if (done) GruvFg0 else Color.Transparent)
-                    .border(2.dp, GruvFg0, SquircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (done) Icon(AppIcons.Check, contentDescription = null, tint = GruvBg0, modifier = Modifier.size(15.dp))
+        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+            if (single != null) {
+                val done = single.id in status.tickedToday
+                SquircleTick(
+                    checked = done,
+                    size = 24.dp,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .toggleable(value = done, role = Role.Checkbox, onValueChange = { onTick(single.id, it) })
+                        .semantics {
+                            contentDescription = "Done today"
+                            stateDescription = if (done) "Ticked" else "Not ticked"
+                        },
+                )
+            } else {
+                val ticked = status.checkpoints.count { it.id in status.tickedToday }
+                Text(
+                    text = "$ticked/${status.checkpoints.size}",
+                    style = dmMono(14, if (status.doneToday) GruvYellow else GruvFg3),
+                    modifier = Modifier.semantics {
+                        contentDescription = "$ticked of ${status.checkpoints.size} ticked today"
+                    },
+                )
             }
         }
         Column(Modifier.weight(1f).padding(start = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(status.habit.title, style = dmSans(16, FontWeight.Medium, lineHeight = 22))
-            if (status.streak > 0) {
-                Text("${status.streak}-day streak", style = dmMono(13, GruvYellow))
+            HabitSubtitle(status)
+            if (single == null) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    for (checkpoint in status.checkpoints) {
+                        val done = checkpoint.id in status.tickedToday
+                        CheckpointTick(
+                            label = checkpoint.title ?: status.habit.title,
+                            checked = done,
+                            onToggle = { onTick(checkpoint.id, it) },
+                        )
+                    }
+                }
             }
+        }
+    }
+}
+
+/** The streak, then whatever else explains the habit today: its week so far, its minimum, or that it's not due. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun HabitSubtitle(status: HabitStatus) {
+    val schedule = status.schedule
+    val streak = when {
+        status.streak == 0 -> null
+        schedule is Schedule.PerWeek -> "${status.streak}-week streak"
+        else -> "${status.streak}-day streak"
+    }
+    val notes = listOfNotNull(
+        when {
+            schedule is Schedule.PerWeek && (status.doneThisWeek ?: 0) >= schedule.times -> "Done this week"
+            schedule is Schedule.PerWeek && schedule.times > 1 -> "${status.doneThisWeek ?: 0} of ${schedule.times} this week"
+            schedule is Schedule.PerWeek -> "Due this week"
+            !status.isDue -> "Not due today"
+            else -> null
+        },
+        if (status.checkpoints.size > 1 && status.minimum < status.checkpoints.size) {
+            "Any ${status.minimum} of ${status.checkpoints.size}"
+        } else {
+            null
+        },
+    )
+    if (streak == null && notes.isEmpty()) return
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        streak?.let { Text(it, style = dmMono(13, GruvYellow)) }
+        for (note in notes) Text(note, style = dmSans(13, color = GruvFg3))
+    }
+}
+
+/** A small labelled squircle for one checkpoint, e.g. "Floss". */
+@Composable
+private fun CheckpointTick(label: String, checked: Boolean, onToggle: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier
+            .heightIn(min = 40.dp)
+            .toggleable(value = checked, role = Role.Checkbox, onValueChange = onToggle),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        SquircleTick(checked = checked, size = 20.dp)
+        Text(label, style = dmSans(14, FontWeight.Medium))
+    }
+}
+
+/** The squircle itself: an outline, or filled cream with a tick. */
+@Composable
+private fun SquircleTick(checked: Boolean, size: Dp, modifier: Modifier = Modifier) {
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Box(
+            modifier = Modifier
+                .size(size)
+                .clip(SquircleShape)
+                .background(if (checked) GruvFg0 else Color.Transparent)
+                .border(2.dp, GruvFg0, SquircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (checked) Icon(AppIcons.Check, contentDescription = null, tint = GruvBg0, modifier = Modifier.size(size * 0.62f))
         }
     }
 }

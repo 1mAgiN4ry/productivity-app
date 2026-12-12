@@ -5,20 +5,29 @@ import androidx.lifecycle.viewModelScope
 import com.example.productivity.data.habits.DeletedHabit
 import com.example.productivity.data.habits.HabitRepository
 import com.example.productivity.data.habits.HabitStatus
+import com.example.productivity.data.habits.Schedule
 import java.time.LocalDate
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class HabitUiState(
     val loading: Boolean = true,
     val today: LocalDate = LocalDate.now(),
-    /** In list order. */
-    val habits: List<HabitStatus> = emptyList(),
-)
+    /** Every habit, in list order. */
+    val all: List<HabitStatus> = emptyList(),
+    /** Whether habits not due today are listed too. */
+    val showHidden: Boolean = false,
+) {
+    /** What the list shows: due habits, or all of them while [showHidden]. */
+    val shown: List<HabitStatus> get() = if (showHidden) all else all.filter { it.isDue }
+    val hiddenCount: Int get() = all.count { !it.isDue }
+}
 
 class HabitViewModel(
     private val repo: HabitRepository,
@@ -27,15 +36,20 @@ class HabitViewModel(
     private val writes: CoroutineScope,
 ) : ViewModel() {
 
+    private val showHidden = MutableStateFlow(false)
+
     val state: StateFlow<HabitUiState> =
-        combine(repo.habits, repo.today) { habits, today -> HabitUiState(loading = false, today, habits) }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HabitUiState())
+        combine(repo.habits, repo.today, showHidden) { habits, today, show ->
+            HabitUiState(loading = false, today = today, all = habits, showHidden = show)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HabitUiState())
+
+    fun toggleHidden() = showHidden.update { !it }
 
     /** A habit just deleted on its page, for an Undo snackbar here. */
     val pendingUndo: StateFlow<DeletedHabit?> = undo.pending
 
-    fun createHabit(title: String) {
-        writes.launch { repo.createHabit(title) }
+    fun createHabit(title: String, schedule: Schedule) {
+        writes.launch { repo.createHabit(title, schedule) }
     }
 
     /** Ticks or unticks a checkpoint for [date], the day the screen was showing when tapped. */
@@ -43,9 +57,13 @@ class HabitViewModel(
         writes.launch { repo.setTick(checkpointId, date, done) }
     }
 
-    /** [orderedIds]: every habit, top to bottom. */
-    fun reorder(orderedIds: List<Long>) {
-        writes.launch { repo.reorder(orderedIds) }
+    /**
+     * [shownIds]: the habits on screen, in their new order. Hidden habits keep their slots
+     * among them, so a habit that's not due today doesn't jump about.
+     */
+    fun reorder(shownIds: List<Long>) {
+        val all = state.value.all.map { it.habit.id }
+        writes.launch { repo.reorder(mergeOrder(all, shownIds)) }
     }
 
     fun undoDelete(deleted: DeletedHabit) {
@@ -54,4 +72,11 @@ class HabitViewModel(
     }
 
     fun dismissUndo(deleted: DeletedHabit) = undo.clear(deleted)
+}
+
+/** [all] with the ids in [shownInOrder] rearranged into that order, every other id staying put. */
+internal fun mergeOrder(all: List<Long>, shownInOrder: List<Long>): List<Long> {
+    val shown = shownInOrder.toSet()
+    val next = shownInOrder.iterator()
+    return all.map { if (it in shown && next.hasNext()) next.next() else it }
 }
