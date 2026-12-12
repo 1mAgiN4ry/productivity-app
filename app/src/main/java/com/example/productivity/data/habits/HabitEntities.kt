@@ -8,6 +8,7 @@ import androidx.room.PrimaryKey
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
 
 /**
  * Something to keep doing. How often ([HabitSetup]) and what counts ([HabitCheckpoint]) live in
@@ -41,6 +42,8 @@ data class HabitCheckpoint(
     val position: Int,
     val addedOn: LocalDate,
     val removedOn: LocalDate? = null,
+    /** A daily reminder at this time, on days the habit is due and this isn't yet ticked. */
+    val remindAt: LocalTime? = null,
 ) {
     fun activeOn(date: LocalDate): Boolean = !date.isBefore(addedOn) && (removedOn == null || date.isBefore(removedOn))
 }
@@ -59,7 +62,10 @@ data class HabitCheckpoint(
 data class HabitSetup(
     val habitId: Long,
     val startsOn: LocalDate,
-    /** For [Schedule.OnDays]: bit `n` set for [DayOfWeek] value `n + 1` (Monday is bit 0). 0 otherwise. */
+    /**
+     * Bit `n` set for [DayOfWeek] value `n + 1` (Monday is bit 0). For [Schedule.OnDays], the days
+     * it's due; for [Schedule.PerWeek], the days it shows on the list (0 for any day).
+     */
     val days: Int,
     /** For [Schedule.PerWeek]: how many days a week. 0 otherwise. */
     val timesPerWeek: Int,
@@ -67,17 +73,19 @@ data class HabitSetup(
     val minimum: Int,
 ) {
     val schedule: Schedule
-        get() = if (timesPerWeek > 0) {
-            Schedule.PerWeek(timesPerWeek)
-        } else {
-            Schedule.OnDays(DayOfWeek.entries.filterTo(mutableSetOf()) { days and (1 shl (it.value - 1)) != 0 })
+        get() {
+            val chosen = DayOfWeek.entries.filterTo(mutableSetOf()) { days and (1 shl (it.value - 1)) != 0 }
+            return if (timesPerWeek > 0) Schedule.PerWeek(timesPerWeek, chosen) else Schedule.OnDays(chosen)
         }
 
     companion object {
         fun of(habitId: Long, startsOn: LocalDate, schedule: Schedule, minimum: Int) = HabitSetup(
             habitId = habitId,
             startsOn = startsOn,
-            days = (schedule as? Schedule.OnDays)?.days?.fold(0) { bits, day -> bits or (1 shl (day.value - 1)) } ?: 0,
+            days = when (schedule) {
+                is Schedule.OnDays -> schedule.days
+                is Schedule.PerWeek -> schedule.days
+            }.fold(0) { bits, day -> bits or (1 shl (day.value - 1)) },
             timesPerWeek = (schedule as? Schedule.PerWeek)?.times ?: 0,
             minimum = minimum,
         )
@@ -99,5 +107,21 @@ data class HabitSetup(
 )
 data class HabitCheck(
     val checkpointId: Long,
+    val date: LocalDate,
+)
+
+/**
+ * A day set aside for a habit: it neither counts as done nor breaks the streak. For a weekly-style
+ * habit, a skip on any day sets aside its whole week.
+ */
+@Entity(
+    tableName = "habit_skips",
+    primaryKeys = ["habitId", "date"],
+    foreignKeys = [
+        ForeignKey(entity = HabitEntity::class, parentColumns = ["id"], childColumns = ["habitId"], onDelete = ForeignKey.CASCADE),
+    ],
+)
+data class HabitSkip(
+    val habitId: Long,
     val date: LocalDate,
 )

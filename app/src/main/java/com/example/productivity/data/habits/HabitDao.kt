@@ -7,6 +7,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
 import java.time.LocalDate
+import java.time.LocalTime
 import kotlinx.coroutines.flow.Flow
 
 /** Raw table access. Like tasks, whole tables are read and the rules applied in Kotlin ([HabitHistory]). */
@@ -26,6 +27,9 @@ interface HabitDao {
 
     @Query("SELECT * FROM habit_checks")
     fun observeChecks(): Flow<List<HabitCheck>>
+
+    @Query("SELECT * FROM habit_skips")
+    fun observeSkips(): Flow<List<HabitSkip>>
 
     // One-shot reads.
 
@@ -101,4 +105,17 @@ interface HabitDao {
 
     @Delete
     suspend fun deleteCheck(check: HabitCheck)
+
+    @Query("SELECT * FROM habit_skips WHERE habitId = :habitId")
+    suspend fun getSkips(habitId: Long): List<HabitSkip>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertSkips(skips: List<HabitSkip>)
+
+    /** [from] to [to], both included. */
+    @Query("DELETE FROM habit_skips WHERE habitId = :habitId AND date BETWEEN :from AND :to")
+    suspend fun deleteSkips(habitId: Long, from: LocalDate, to: LocalDate)
+
+    @Query("UPDATE habit_checkpoints SET remindAt = :time WHERE id = :id")
+    suspend fun setReminder(id: Long, time: LocalTime?)
 }

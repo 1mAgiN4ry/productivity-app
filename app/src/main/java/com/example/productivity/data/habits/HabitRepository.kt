@@ -6,7 +6,9 @@ import com.example.productivity.data.tasks.todayFlow
 import java.time.Clock
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZonedDateTime
+import java.time.temporal.TemporalAdjusters
 import java.time.temporal.WeekFields
 import java.util.Locale
 import kotlinx.coroutines.flow.Flow
@@ -30,6 +32,8 @@ data class HabitStatus(
     val streak: Int,
     /** Weekly-style schedules only: done days so far this week. */
     val doneThisWeek: Int?,
+    /** Today (or for a weekly-style habit, this week) is set aside. */
+    val skipped: Boolean = false,
 )
 
 /** One habit's page: everything the calendar and stats need. */
@@ -58,6 +62,7 @@ data class DeletedHabit(
     val checkpoints: List<HabitCheckpoint>,
     val setups: List<HabitSetup>,
     val checks: List<HabitCheck>,
+    val skips: List<HabitSkip> = emptyList(),
 )
 
 class HabitRepository(
@@ -81,14 +86,37 @@ class HabitRepository(
         checkpoints: List<HabitCheckpoint>,
         setups: List<HabitSetup>,
         checks: List<HabitCheck>,
+        skips: List<HabitSkip>,
     ): Map<Long, HabitHistory> {
         val checkpointsByHabit = checkpoints.groupBy { it.habitId }
         val habitOfCheckpoint = checkpoints.associate { it.id to it.habitId }
         val checksByHabit = checks.groupBy { habitOfCheckpoint[it.checkpointId] }
+        val skipsByHabit = skips.groupBy({ it.habitId }, { it.date })
         val weekStart = firstDayOfWeek()
         return setups.groupBy { it.habitId }.mapValues { (habitId, habitSetups) ->
-            HabitHistory(habitSetups, checkpointsByHabit[habitId].orEmpty(), checksByHabit[habitId].orEmpty(), weekStart)
+            HabitHistory(
+                habitSetups,
+                checkpointsByHabit[habitId].orEmpty(),
+                checksByHabit[habitId].orEmpty(),
+                weekStart,
+                skipsByHabit[habitId].orEmpty(),
+            )
         }
+    }
+
+    /** Ticks and skips together, as one flow (combine takes at most five typed flows). */
+    private val marks: Flow<Pair<List<HabitCheck>, List<HabitSkip>>> =
+        combine(dao.observeChecks(), dao.observeSkips(), ::Pair)
+
+    /** Every habit, in list order, with its history; for reminders. */
+    val histories: Flow<List<Pair<HabitEntity, HabitHistory>>> = combine(
+        dao.observeHabits(),
+        dao.observeCheckpoints(),
+        dao.observeSetups(),
+        marks,
+    ) { habits, checkpoints, setups, (checks, skips) ->
+        val histories = histories(checkpoints, setups, checks, skips)
+        habits.sortedWith(LIST_ORDER).mapNotNull { habit -> histories[habit.id]?.let { habit to it } }
     }
 
     /** Every habit in list order, due or not, as of today. */
@@ -96,10 +124,10 @@ class HabitRepository(
         dao.observeHabits(),
         dao.observeCheckpoints(),
         dao.observeSetups(),
-        dao.observeChecks(),
+        marks,
         today,
-    ) { habits, checkpoints, setups, checks, today ->
-        val histories = histories(checkpoints, setups, checks)
+    ) { habits, checkpoints, setups, (checks, skips), today ->
+        val histories = histories(checkpoints, setups, checks, skips)
         habits.sortedWith(LIST_ORDER).mapNotNull { habit ->
             // Missing only mid-write, between inserting a habit and its setup.
             val history = histories[habit.id] ?: return@mapNotNull null
@@ -114,6 +142,7 @@ class HabitRepository(
                 schedule = schedule,
                 streak = history.currentStreak(today),
                 doneThisWeek = if (schedule is Schedule.PerWeek) history.doneDaysInWeek(history.weekStart(today), today) else null,
+                skipped = history.isSkipped(today),
             )
         }
     }
@@ -123,14 +152,15 @@ class HabitRepository(
         dao.observeHabits(),
         dao.observeCheckpoints(),
         dao.observeSetups(),
-        dao.observeChecks(),
+        marks,
         today,
-    ) { habits, checkpoints, setups, checks, today ->
+    ) { habits, checkpoints, setups, (checks, skips), today ->
         val habit = habits.find { it.id == id } ?: return@combine null
         val history = histories(
             checkpoints.filter { it.habitId == id },
             setups.filter { it.habitId == id },
             checks,
+            skips.filter { it.habitId == id },
         )[id] ?: return@combine null
         HabitDetail(habit, today, history, history.stats(today))
     }
@@ -219,7 +249,7 @@ class HabitRepository(
 
     suspend fun deleteHabit(id: Long): DeletedHabit? = db.withTransaction {
         val habit = dao.getHabit(id) ?: return@withTransaction null
-        val deleted = DeletedHabit(habit, dao.getCheckpoints(id), dao.getSetups(id), dao.getChecks(id))
+        val deleted = DeletedHabit(habit, dao.getCheckpoints(id), dao.getSetups(id), dao.getChecks(id), dao.getSkips(id))
         dao.deleteHabit(id)
         deleted
     }
@@ -229,7 +259,29 @@ class HabitRepository(
         dao.insertCheckpoints(deleted.checkpoints)
         dao.insertSetups(deleted.setups)
         dao.insertChecks(deleted.checks)
+        dao.insertSkips(deleted.skips)
     }
+
+    /**
+     * Sets [date] aside for a habit, or stops doing so. For a weekly-style habit that's its whole
+     * week: unskipping clears every skip in it.
+     */
+    suspend fun setSkip(habitId: Long, date: LocalDate, skipped: Boolean) = db.withTransaction {
+        if (skipped) {
+            dao.insertSkips(listOf(HabitSkip(habitId, date)))
+        } else {
+            val setup = dao.getSetups(habitId).lastOrNull { !it.startsOn.isAfter(date) } ?: dao.getSetups(habitId).firstOrNull()
+            if (setup?.schedule is Schedule.PerWeek) {
+                val start = date.with(TemporalAdjusters.previousOrSame(firstDayOfWeek()))
+                dao.deleteSkips(habitId, start, start.plusDays(6))
+            } else {
+                dao.deleteSkips(habitId, date, date)
+            }
+        }
+    }
+
+    /** A daily reminder for a checkpoint, or none. */
+    suspend fun setReminder(checkpointId: Long, time: LocalTime?) = dao.setReminder(checkpointId, time)
 
     /** Today, or the beginning if nothing was ticked before today. */
     private suspend fun changesFrom(habitId: Long): LocalDate {

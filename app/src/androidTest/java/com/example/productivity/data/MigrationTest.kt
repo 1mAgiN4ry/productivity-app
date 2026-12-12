@@ -131,6 +131,27 @@ class MigrationTest {
         db.close()
     }
 
+    @Test
+    fun version4HabitsKeepTheirSetupAndGainNoRemindersOrSkips() {
+        helper.createDatabase(TEST_DB, 4).apply {
+            execSQL("INSERT INTO habits (id, title, createdAt, position) VALUES (1, 'Vacuum', 100, 0)")
+            execSQL("INSERT INTO habit_checkpoints (id, habitId, title, position, addedOn) VALUES (1, 1, NULL, 0, 0)")
+            execSQL("INSERT INTO habit_setups (habitId, startsOn, days, timesPerWeek, minimum) VALUES (1, 0, 0, 1, 1)")
+            execSQL("INSERT INTO habit_checks (checkpointId, date) VALUES (1, 20000)")
+            close()
+        }
+
+        val db = openCurrent()
+        runBlocking {
+            val dao = db.habitDao()
+            assertEquals(null, dao.getCheckpoints(1).single().remindAt)
+            assertEquals(Schedule.Weekly, dao.getSetups(1).single().schedule)
+            assertEquals(emptyList<Any>(), dao.getSkips(1))
+            assertEquals(listOf(20000L), dao.getChecks(1).map { it.date.toEpochDay() })
+        }
+        db.close()
+    }
+
     private fun openCurrent(): AppDatabase =
         Room.databaseBuilder(app, AppDatabase::class.java, TEST_DB)
             .addMigrations(*ALL_MIGRATIONS)

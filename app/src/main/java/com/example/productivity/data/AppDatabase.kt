@@ -8,6 +8,7 @@ import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
 import com.example.productivity.data.habits.HabitCheck
 import com.example.productivity.data.habits.HabitCheckpoint
+import com.example.productivity.data.habits.HabitSkip
 import com.example.productivity.data.habits.HabitDao
 import com.example.productivity.data.habits.HabitEntity
 import com.example.productivity.data.habits.HabitSetup
@@ -27,12 +28,14 @@ import com.example.productivity.data.tasks.TaskEntity
         HabitCheckpoint::class,
         HabitSetup::class,
         HabitCheck::class,
+        HabitSkip::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 1, to = 2), // Adds the habit tables.
         AutoMigration(from = 2, to = 3), // Adds habits.position, for reordering.
+        AutoMigration(from = 4, to = 5), // Adds habit_skips and checkpoint reminders.
     ],
 )
 @TypeConverters(Converters::class)

@@ -27,11 +27,13 @@ class HabitHistoryTest {
         checkpoints: List<HabitCheckpoint> = listOf(checkpoint(1)),
         ticks: Map<Long, List<Long>> = emptyMap(), // checkpoint id -> days ago
         firstDayOfWeek: DayOfWeek = MONDAY,
+        skips: List<Long> = emptyList(), // days ago
     ) = HabitHistory(
         setups,
         checkpoints,
         ticks.flatMap { (id, days) -> days.map { HabitCheck(id, daysAgo(it)) } },
         firstDayOfWeek,
+        skips.map(::daysAgo),
     )
 
     // Plain daily habits behave as before.
@@ -178,5 +180,80 @@ class HabitHistoryTest {
     fun `total counts every done day ever`() {
         val h = history(ticks = mapOf(1L to listOf(0, 100, 400)))
         assertEquals(3, h.stats(today).totalDays)
+    }
+
+    // Skipping.
+
+    @Test
+    fun `a skipped day neither counts nor breaks a daily streak`() {
+        val h = history(ticks = mapOf(1L to listOf(0, 1, 3, 4)), skips = listOf(2))
+        assertEquals(4, h.currentStreak(today))
+        assertEquals(4, h.bestStreak(today))
+        assertTrue(h.isSkipped(daysAgo(2)))
+    }
+
+    @Test
+    fun `skipped days leave the recent due count`() {
+        val h = history(ticks = mapOf(1L to listOf(0, 1)), skips = listOf(2, 3))
+        assertEquals(28, h.stats(today).recentDue)
+    }
+
+    @Test
+    fun `a skipped today is not due`() {
+        val h = history(skips = listOf(0))
+        assertFalse(h.isDueToday(today))
+    }
+
+    @Test
+    fun `a skip on any day sets aside a weekly habit's whole week`() {
+        // Last week (30 Nov - 6 Dec) is skipped on its Wednesday; the weeks either side were met.
+        val h = history(
+            setups = listOf(setup(Schedule.Weekly)),
+            ticks = mapOf(1L to listOf(0, 14)),
+            skips = listOf(9),
+        )
+        assertTrue(h.isWeekSkipped(today.minusWeeks(1).with(MONDAY)))
+        assertEquals(2, h.currentStreak(today))
+        assertEquals(3, h.stats(today).recentDue)
+    }
+
+    // Weekly habits shown on chosen days.
+
+    @Test
+    fun `a weekly habit with a chosen day shows from that day until done`() {
+        // Weekly on Thursday. Today is Saturday; Thursday was 2 days ago.
+        val h = history(setups = listOf(setup(Schedule.PerWeek(1, setOf(DayOfWeek.THURSDAY)))))
+        assertFalse(h.isDueOn(today.with(MONDAY)))
+        assertTrue(h.isDueOn(daysAgo(2)))
+        // Thursday passed without it: it stays until done.
+        assertTrue(h.isDueOn(today))
+    }
+
+    @Test
+    fun `doing it on another day still meets the week`() {
+        val h = history(
+            setups = listOf(setup(Schedule.PerWeek(1, setOf(DayOfWeek.THURSDAY)))),
+            ticks = mapOf(1L to listOf(4)), // Tuesday
+        )
+        assertTrue(h.isWeekMet(today.with(MONDAY), today))
+        assertFalse(h.isDueOn(daysAgo(2)))
+    }
+
+    @Test
+    fun `off its days a weekly habit shows only once the chosen days left can't catch up`() {
+        // 3 times a week on Mon, Wed, Fri; done Monday only.
+        val gym = setup(Schedule.PerWeek(3, setOf(MONDAY, DayOfWeek.WEDNESDAY, DayOfWeek.FRIDAY)))
+        val h = history(setups = listOf(gym), ticks = mapOf(1L to listOf(5)))
+        // Tuesday: Wednesday and Friday are left for the 2 still needed.
+        assertFalse(h.isDueOn(daysAgo(4)))
+        // Wednesday missed, so Thursday shows: only Friday is left for 2.
+        assertTrue(h.isDueOn(daysAgo(2)))
+    }
+
+    @Test
+    fun `chosen days survive being stored`() {
+        val schedule = Schedule.PerWeek(2, setOf(MONDAY, DayOfWeek.SATURDAY))
+        assertEquals(schedule, setup(schedule).schedule)
+        assertEquals(Schedule.Weekly, setup(Schedule.Weekly).schedule)
     }
 }
