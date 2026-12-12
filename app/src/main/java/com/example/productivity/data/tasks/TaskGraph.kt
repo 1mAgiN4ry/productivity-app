@@ -86,6 +86,18 @@ class TaskGraph(
         taskDepsByTask[taskId].orEmpty().map { DependencyTarget.OnTask(it) } +
             groupDepsByTask[taskId].orEmpty().map { DependencyTarget.OnGroup(it) }
 
+    /**
+     * What [taskId] could start depending on: active tasks and any group, minus itself, what it
+     * already depends on, and anything that would close a loop. Finished tasks are left out
+     * because depending on them would block nothing.
+     */
+    fun dependencyOptions(taskId: Long): List<DependencyTarget> {
+        val existing = dependenciesOf(taskId).toSet()
+        val candidates = tasks.filter { it.id != taskId && it.state.isActive }.map { DependencyTarget.OnTask(it.id) } +
+            groups.map { DependencyTarget.OnGroup(it.id) }
+        return candidates.filter { it !in existing && !withDependency(taskId, it).hasCycle() }
+    }
+
     fun blockersOf(task: TaskEntity): List<Blocker> {
         if (!task.state.isActive) return emptyList()
         val onTasks = taskDepsByTask[task.id].orEmpty()

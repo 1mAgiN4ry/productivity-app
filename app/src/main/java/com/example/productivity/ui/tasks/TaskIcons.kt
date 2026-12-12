@@ -35,6 +35,7 @@ object TaskIcons {
     val More = strokeIcon("More", 3f, "M12 5h.01M12 12h.01M12 19h.01")
     /** Filled, unlike the others. */
     val Play = filledIcon("Play", "M7 4.5l13 7.5-13 7.5z")
+    val Close = strokeIcon("Close", 2.2f, "M6 6l12 12M18 6L6 18")
     val Check = strokeIcon("Check", 2.4f, "M5 12.5l4.5 4.5L19 7.5")
 }
 

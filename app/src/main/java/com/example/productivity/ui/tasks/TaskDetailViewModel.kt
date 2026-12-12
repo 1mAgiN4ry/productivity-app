@@ -36,6 +36,8 @@ data class TaskDetailUiState(
     val groupTitle: String? = null,
     val groups: List<GroupEntity> = emptyList(),
     val dependencies: List<DependencyItem> = emptyList(),
+    /** What it could start depending on, groups first: nothing that would close a loop. */
+    val dependencyOptions: List<DependencyItem> = emptyList(),
 )
 
 class TaskDetailViewModel(
@@ -65,6 +67,20 @@ class TaskDetailViewModel(
                         }
                     }
                 },
+                dependencyOptions = if (task == null) emptyList() else graph.dependencyOptions(taskId).mapNotNull { target ->
+                    when (target) {
+                        is DependencyTarget.OnTask -> graph.task(target.taskId)?.let {
+                            val where = it.groupId?.let(graph::group)?.title ?: "No group"
+                            val waiting = if (it.state == TaskState.Waiting) " · waiting" else ""
+                            DependencyItem(target, it.title, "Task · $where$waiting")
+                        }
+                        is DependencyTarget.OnGroup -> graph.group(target.groupId)?.let {
+                            DependencyItem(target, it.title, "Group · ${graph.summaryOf(it).activeCount} open")
+                        }
+                    }
+                }.sortedWith(
+                    compareBy<DependencyItem> { it.target is DependencyTarget.OnTask }.thenBy { it.title.lowercase() }
+                ),
             )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TaskDetailUiState())
 
@@ -110,6 +126,21 @@ class TaskDetailViewModel(
                 _messages.send("${e.message}.")
             }
         }
+    }
+
+    fun addDependency(target: DependencyTarget) {
+        writes.launch {
+            try {
+                repo.addDependency(taskId, target)
+            } catch (e: CircularDependencyException) {
+                // The options already leave these out; this covers a change made meanwhile.
+                _messages.send("Can't add that. ${e.message}.")
+            }
+        }
+    }
+
+    fun removeDependency(target: DependencyTarget) {
+        writes.launch { repo.removeDependency(taskId, target) }
     }
 
     /** Deletes the task and hands it to [TaskUndo]; returns once it's gone. */

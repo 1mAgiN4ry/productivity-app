@@ -165,4 +165,33 @@ class TaskGraphTest {
         assertFalse(g.hasCycle())
         assertEquals(listOf(DependencyTarget.OnTask(2)), g.dependenciesOf(1))
     }
+
+    // Dependency options
+
+    @Test
+    fun `options leave out itself, finished tasks and what it already depends on`() {
+        val g = graph(
+            listOf(task(1), task(2), task(3, TaskState.Done), task(4, TaskState.Waiting)),
+            groups = listOf(group(5)),
+            taskDeps = listOf(1L to 2L),
+        )
+        assertEquals(
+            listOf(DependencyTarget.OnTask(4), DependencyTarget.OnGroup(5)),
+            g.dependencyOptions(1),
+        )
+    }
+
+    @Test
+    fun `options leave out anything that would close a loop`() {
+        // 2 waits on 1; 1 sits in group 5, so 1 can't wait on 2, nor on its own group.
+        val g = graph(
+            listOf(task(1, groupId = 5), task(2), task(3)),
+            groups = listOf(group(5), group(6)),
+            taskDeps = listOf(2L to 1L),
+        )
+        assertEquals(
+            listOf(DependencyTarget.OnTask(3), DependencyTarget.OnGroup(6)),
+            g.dependencyOptions(1),
+        )
+    }
 }

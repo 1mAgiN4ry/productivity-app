@@ -1,6 +1,11 @@
 package com.example.productivity.ui.tasks
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.text.style.TextOverflow
+import com.example.productivity.data.tasks.DependencyTarget
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -98,6 +103,55 @@ internal fun GroupPickerSheet(groups: List<GroupEntity>, selectedId: Long?, onPi
                     )
                     if (id == selectedId) {
                         Icon(TaskIcons.Check, contentDescription = "Selected", modifier = Modifier.size(20.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A task's "depends on" choice: the circle for a task, stacked layers for a group. */
+@Composable
+internal fun DependencyIcon(target: DependencyTarget) {
+    when (target) {
+        is DependencyTarget.OnTask -> Box(Modifier.size(20.dp).border(2.dp, GruvFg0, CircleShape))
+        is DependencyTarget.OnGroup -> Icon(TaskIcons.Layers, contentDescription = null, modifier = Modifier.size(20.dp))
+    }
+}
+
+/** Picks something for a task to depend on. [options] already leave out anything that would loop. */
+@Composable
+internal fun DependencyPickerSheet(options: List<DependencyItem>, onPick: (DependencyTarget) -> Unit, onDismiss: () -> Unit) {
+    TaskSheet(onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = 16.dp),
+        ) {
+            Text("Depends on", style = dmSans(22, FontWeight.Bold), modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
+            if (options.isEmpty()) {
+                EmptyMessage("Nothing else it could wait on. Tasks that are finished, or that already wait on this one, aren't listed.")
+            }
+            options.forEach { option ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .clickable(role = Role.Button) {
+                            onPick(option.target)
+                            onDismiss()
+                        }
+                        .bottomRule(GruvBg2)
+                        .padding(horizontal = 24.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    DependencyIcon(option.target)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(option.title, style = dmSans(16, FontWeight.Medium), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(option.detail, style = dmSans(13, color = GruvFg3), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }

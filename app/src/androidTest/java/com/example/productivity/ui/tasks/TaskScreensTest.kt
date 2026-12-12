@@ -275,4 +275,21 @@ class TaskScreensTest {
         compose.waitUntil(5_000) { runBlocking { repo.getTask(id)?.state } == TaskState.Done }
     }
 
+    @Test
+    fun aDependencyCanBeAddedAndRemovedFromTheTaskPage() {
+        val (id, other) = runBlocking { repo.createTask("Hand back keys") to repo.createTask("Pack boxes") }
+        showDetail(id)
+
+        compose.waitUntilAtLeastOneExists(hasText("Add a task or group"), timeoutMillis = 5_000)
+        compose.onNodeWithText("Add a task or group").performClick()
+        compose.waitUntilAtLeastOneExists(hasText("Task · No group"), timeoutMillis = 5_000)
+        compose.onNodeWithText("Pack boxes").performClick()
+        compose.waitUntil(5_000) {
+            runBlocking { repo.graph.first().dependenciesOf(id) } == listOf(DependencyTarget.OnTask(other))
+        }
+        compose.waitUntilAtLeastOneExists(hasText("Blocked until ", substring = true), timeoutMillis = 5_000)
+
+        compose.onNodeWithContentDescription("Stop depending on “Pack boxes”").performClick()
+        compose.waitUntil(5_000) { runBlocking { repo.graph.first().dependenciesOf(id) }.isEmpty() }
+    }
 }

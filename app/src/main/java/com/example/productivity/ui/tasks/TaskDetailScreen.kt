@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
@@ -61,7 +62,7 @@ import com.example.productivity.ui.theme.GruvRed
 import com.example.productivity.ui.theme.GruvYellow
 import kotlinx.coroutines.launch
 
-private enum class DetailDialog { Waiting, Group, StartDate, DueDate }
+private enum class DetailDialog { Waiting, Group, StartDate, DueDate, Dependency }
 
 @Composable
 fun TaskDetailScreen(
@@ -147,18 +148,21 @@ fun TaskDetailScreen(
                     }
                 }
 
-                if (state.dependencies.isNotEmpty()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        SectionLabel("Depends on")
-                        state.dependencies.forEach { dep ->
-                            DependencyRow(dep) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SectionLabel("Depends on")
+                    state.dependencies.forEach { dep ->
+                        DependencyRow(
+                            dep = dep,
+                            onClick = {
                                 when (val target = dep.target) {
                                     is DependencyTarget.OnTask -> onOpenTask(target.taskId)
                                     is DependencyTarget.OnGroup -> onOpenGroup(target.groupId)
                                 }
-                            }
-                        }
+                            },
+                            onRemove = { vm.removeDependency(dep.target) },
+                        )
                     }
+                    AddDependencyRow(hint = state.dependencies.isEmpty()) { dialog = DetailDialog.Dependency }
                 }
 
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -194,6 +198,8 @@ fun TaskDetailScreen(
             TaskDatePicker("Start date", task.startDate, vm::setStartDate, { dialog = null }, maxDate = task.dueDate)
         DetailDialog.DueDate ->
             TaskDatePicker("Due date", task.dueDate, vm::setDueDate, { dialog = null }, minDate = task.startDate)
+        DetailDialog.Dependency ->
+            DependencyPickerSheet(state.dependencyOptions, vm::addDependency) { dialog = null }
         null -> Unit
     }
 }
@@ -257,7 +263,7 @@ private fun SectionLabel(text: String) {
 }
 
 @Composable
-private fun DependencyRow(dep: DependencyItem, onClick: () -> Unit) {
+private fun DependencyRow(dep: DependencyItem, onClick: () -> Unit, onRemove: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -267,13 +273,36 @@ private fun DependencyRow(dep: DependencyItem, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        when (dep.target) {
-            is DependencyTarget.OnTask -> Box(Modifier.size(20.dp).border(2.dp, GruvFg0, CircleShape))
-            is DependencyTarget.OnGroup -> Icon(TaskIcons.Layers, contentDescription = null, modifier = Modifier.size(20.dp))
-        }
+        DependencyIcon(dep.target)
         Column(Modifier.weight(1f)) {
             Text(dep.title, style = dmSans(16, FontWeight.Medium))
             Text(dep.detail, style = dmSans(12, color = GruvFg3))
+        }
+        PlainIconButton(TaskIcons.Close, "Stop depending on “${dep.title}”", onRemove, iconSize = 18.dp)
+    }
+}
+
+/** "+ Add", with a line explaining dependencies while there are none. */
+@Composable
+private fun AddDependencyRow(hint: Boolean, onClick: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(TaskIcons.PlusThin, contentDescription = null, modifier = Modifier.size(14.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("Add a task or group", style = dmSans(16, FontWeight.Medium))
+        }
+        if (hint) {
+            Text(
+                "This task stays blocked until everything it depends on is finished.",
+                style = dmSans(12, color = GruvFg4),
+            )
         }
     }
 }
