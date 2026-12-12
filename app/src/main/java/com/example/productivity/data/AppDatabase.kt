@@ -1,10 +1,14 @@
 package com.example.productivity.data
 
 import android.content.Context
+import androidx.room.AutoMigration
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
+import com.example.productivity.data.habits.HabitCheck
+import com.example.productivity.data.habits.HabitDao
+import com.example.productivity.data.habits.HabitEntity
 import com.example.productivity.data.tasks.GroupDependency
 import com.example.productivity.data.tasks.GroupEntity
 import com.example.productivity.data.tasks.TaskDao
@@ -17,13 +21,19 @@ import com.example.productivity.data.tasks.TaskEntity
         GroupEntity::class,
         TaskDependency::class,
         GroupDependency::class,
+        HabitEntity::class,
+        HabitCheck::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
+    autoMigrations = [
+        AutoMigration(from = 1, to = 2), // Adds the habit tables.
+    ],
 )
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun taskDao(): TaskDao
+    abstract fun habitDao(): HabitDao
 
     companion object {
         fun create(context: Context): AppDatabase =
