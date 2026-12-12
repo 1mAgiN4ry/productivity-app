@@ -3,7 +3,6 @@ package com.example.productivity.ui.tasks
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.productivity.data.tasks.CircularDependencyException
-import com.example.productivity.data.tasks.DeletedTask
 import com.example.productivity.data.tasks.GroupEntity
 import com.example.productivity.data.tasks.GroupSummary
 import com.example.productivity.data.tasks.Grouping
@@ -120,7 +119,7 @@ class TaskListViewModel(
             )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TaskListUiState())
 
-    val pendingUndo: StateFlow<DeletedTask?> = undo.pending
+    val pendingUndo: StateFlow<UndoableChange?> = undo.pending
 
     fun toggleHidden() = showHidden.update { !it }
 
@@ -204,15 +203,21 @@ class TaskListViewModel(
         writes.launch { repo.renameGroup(id, title) }
     }
 
+    /** The screen then leaves (the group is gone), and the list underneath offers Undo. */
     fun dismantleGroup() {
         val id = groupId ?: return
-        writes.launch { repo.dismantleGroup(id) }
+        writes.launch { repo.dismantleGroup(id)?.let { undo.offer(UndoableChange.GroupDismantled(it)) } }
     }
 
-    fun undoDelete(deleted: DeletedTask) {
-        undo.clear(deleted)
-        writes.launch { repo.restoreTask(deleted) }
+    fun undo(change: UndoableChange) {
+        undo.clear(change)
+        writes.launch {
+            when (change) {
+                is UndoableChange.TaskDeleted -> repo.restoreTask(change.deleted)
+                is UndoableChange.GroupDismantled -> repo.restoreGroup(change.dismantled)
+            }
+        }
     }
 
-    fun dismissUndo(deleted: DeletedTask) = undo.clear(deleted)
+    fun dismissUndo(change: UndoableChange) = undo.clear(change)
 }

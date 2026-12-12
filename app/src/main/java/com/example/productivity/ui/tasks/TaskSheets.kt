@@ -241,18 +241,6 @@ internal fun TextInputDialog(
     )
 }
 
-@Composable
-internal fun ConfirmDialog(heading: String, body: String, confirmLabel: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(heading) },
-        text = { Text(body, color = GruvFg3) },
-        confirmButton = { TextButton(onClick = { onConfirm(); onDismiss() }) { Text(confirmLabel) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-        containerColor = GruvBg1,
-    )
-}
-
 /** Setting a task to Waiting: a required note and an optional check-back date. */
 @Composable
 internal fun WaitingDialog(

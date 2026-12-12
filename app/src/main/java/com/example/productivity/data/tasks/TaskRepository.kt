@@ -22,6 +22,15 @@ data class DeletedTask(
     val groupDependencies: List<GroupDependency>,
 )
 
+/** Everything changed by dismantling a group, so it can be undone. */
+data class DismantledGroup(
+    val group: GroupEntity,
+    /** Its tasks at the time, which became ungrouped. */
+    val taskIds: List<Long>,
+    /** Tasks that were waiting on it; those links were removed with it. */
+    val dependents: List<GroupDependency>,
+)
+
 /**
  * The single entry point for task data. Screens observe derived results and call these
  * functions to make changes; validation (non-blank titles, no dependency loops) lives here.
@@ -162,8 +171,45 @@ class TaskRepository(
 
     suspend fun renameGroup(id: Long, title: String) = dao.renameGroup(id, cleanTitle(title))
 
-    /** Deletes the group but keeps its tasks, ungrouped. Dependencies on the group go with it. */
-    suspend fun dismantleGroup(id: Long) = dao.deleteGroup(id)
+    /**
+     * Deletes the group but keeps its tasks, ungrouped. Dependencies on the group go with it.
+     * Returns what's needed to [restoreGroup] it, or null if it was already gone.
+     */
+    suspend fun dismantleGroup(id: Long): DismantledGroup? = db.withTransaction {
+        val group = dao.getGroups().find { it.id == id } ?: return@withTransaction null
+        val dismantled = DismantledGroup(
+            group = group,
+            taskIds = dao.getTasks().filter { it.groupId == id }.map { it.id },
+            dependents = dao.getGroupDependencies().filter { it.dependsOnGroupId == id },
+        )
+        dao.deleteGroup(id)
+        dismantled
+    }
+
+    /**
+     * Puts a dismantled group back with its original id. Its tasks rejoin it unless they've been
+     * deleted or put in another group since; links that would now form a loop are skipped.
+     */
+    suspend fun restoreGroup(dismantled: DismantledGroup) = db.withTransaction {
+        dao.insertGroup(dismantled.group)
+        var graph = loadGraph()
+        for (taskId in dismantled.taskIds) {
+            val task = graph.task(taskId) ?: continue
+            if (task.groupId != null) continue
+            val moved = task.copy(groupId = dismantled.group.id)
+            val next = graph.withTask(moved)
+            if (next.hasCycle()) continue
+            dao.updateTask(moved)
+            graph = next
+        }
+        for (dep in dismantled.dependents) {
+            if (graph.task(dep.taskId) == null) continue
+            val next = graph.withDependency(dep.taskId, DependencyTarget.OnGroup(dep.dependsOnGroupId))
+            if (next.hasCycle()) continue
+            dao.insertGroupDependency(dep)
+            graph = next
+        }
+    }
 
     // Dependencies
 

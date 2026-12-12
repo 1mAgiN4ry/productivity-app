@@ -218,4 +218,25 @@ class TaskRepositoryTest {
         repo.setReminder(id, Reminder(0, LocalTime.of(9, 0)))
         assertNull(repo.getTask(id)?.reminder)
     }
+
+    @Test
+    fun undoingADismantleRestoresTheGroupItsTasksAndWhatWaitedOnIt() = runBlocking<Unit> {
+        val group = repo.createGroup("Moving")
+        val packing = repo.createTask("Pack boxes", groupId = group)
+        val keys = repo.createTask("Hand back keys", groupId = group)
+        val party = repo.createTask("Housewarming")
+        repo.addDependency(party, DependencyTarget.OnGroup(group))
+
+        val dismantled = checkNotNull(repo.dismantleGroup(group))
+        // Meanwhile one task moves to another group; it should stay there.
+        val other = repo.createGroup("Admin")
+        repo.editTask(keys) { it.copy(groupId = other) }
+
+        repo.restoreGroup(dismantled)
+        val graph = snapshot()
+        assertEquals("Moving", graph.group(group)?.title)
+        assertEquals(group, graph.task(packing)?.groupId)
+        assertEquals(other, graph.task(keys)?.groupId)
+        assertEquals(listOf(DependencyTarget.OnGroup(group)), graph.dependenciesOf(party))
+    }
 }

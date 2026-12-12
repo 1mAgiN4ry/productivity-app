@@ -183,7 +183,7 @@ class TaskDetailViewModel(
     suspend fun delete() {
         titleSave?.cancel()
         unsavedTitle = null
-        repo.deleteTask(taskId)?.let(undo::offer)
+        repo.deleteTask(taskId)?.let { undo.offer(UndoableChange.TaskDeleted(it)) }
     }
 }
 

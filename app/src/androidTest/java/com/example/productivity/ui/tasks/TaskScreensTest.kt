@@ -348,4 +348,19 @@ class TaskScreensTest {
         showAllTasks()
         compose.waitUntilAtLeastOneExists(hasText("Check back Today"), timeoutMillis = 5_000)
     }
+
+    @Test
+    fun aDismantledGroupCanBeBroughtBack() {
+        val group = runBlocking { repo.createGroup("Moving").also { repo.createTask("Pack boxes", groupId = it) } }
+        val groupVm = TaskListViewModel(repo, undo, writes, group)
+        groupVm.dismantleGroup()
+        compose.waitUntil(5_000) { undo.pending.value != null }
+
+        // Back on the list underneath, which offers the undo.
+        showAllTasks()
+        compose.waitUntilAtLeastOneExists(hasText("Dismantled “Moving”"), timeoutMillis = 5_000)
+        compose.onNodeWithText("Undo").performClick()
+        compose.waitUntil(5_000) { runBlocking { repo.graph.first().group(group) } != null }
+        compose.waitUntil(5_000) { runBlocking { repo.graph.first().tasksIn(group).size } == 1 }
+    }
 }

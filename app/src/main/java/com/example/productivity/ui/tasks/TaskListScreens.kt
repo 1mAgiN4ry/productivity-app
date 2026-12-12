@@ -50,18 +50,18 @@ private fun openBlocker(status: TaskStatus, onOpenTask: (Long) -> Unit, onOpenGr
     }
 }
 
-/** Shows "Deleted “…” · Undo" when coming back from deleting a task. */
+/** Shows "Deleted “…” · Undo" (or "Dismantled “…”") when coming back from making that change. */
 @Composable
-private fun UndoDeleteEffect(vm: TaskListViewModel, host: SnackbarHostState) {
+private fun UndoChangeEffect(vm: TaskListViewModel, host: SnackbarHostState) {
     val pending by vm.pendingUndo.collectAsStateWithLifecycle()
     LaunchedEffect(pending) {
-        val deleted = pending ?: return@LaunchedEffect
-        val result = host.showSnackbar(
-            message = "Deleted “${deleted.task.title}”",
-            actionLabel = "Undo",
-            duration = SnackbarDuration.Long,
-        )
-        if (result == SnackbarResult.ActionPerformed) vm.undoDelete(deleted) else vm.dismissUndo(deleted)
+        val change = pending ?: return@LaunchedEffect
+        val message = when (change) {
+            is UndoableChange.TaskDeleted -> "Deleted “${change.deleted.task.title}”"
+            is UndoableChange.GroupDismantled -> "Dismantled “${change.dismantled.group.title}”"
+        }
+        val result = host.showSnackbar(message = message, actionLabel = "Undo", duration = SnackbarDuration.Long)
+        if (result == SnackbarResult.ActionPerformed) vm.undo(change) else vm.dismissUndo(change)
     }
 }
 
@@ -117,7 +117,7 @@ fun AllTasksScreen(
     val snackbar = remember { SnackbarHostState() }
     var creating by rememberSaveable { mutableStateOf(false) }
     var filtering by rememberSaveable { mutableStateOf(false) }
-    UndoDeleteEffect(vm, snackbar)
+    UndoChangeEffect(vm, snackbar)
     UndoDoneEffect(vm, snackbar)
     LaunchedEffect(vm) { vm.messages.collect { snackbar.showSnackbar(it) } }
 
@@ -205,9 +205,8 @@ fun GroupScreen(
     var menuOpen by remember { mutableStateOf(false) }
     var creating by rememberSaveable { mutableStateOf(false) }
     var renaming by rememberSaveable { mutableStateOf(false) }
-    var dismantling by rememberSaveable { mutableStateOf(false) }
     var showFinished by rememberSaveable { mutableStateOf(false) }
-    UndoDeleteEffect(vm, snackbar)
+    UndoChangeEffect(vm, snackbar)
     UndoDoneEffect(vm, snackbar)
     LaunchedEffect(vm) { vm.messages.collect { snackbar.showSnackbar(it) } }
 
@@ -249,7 +248,8 @@ fun GroupScreen(
                         onDismiss = { menuOpen = false },
                         items = listOf(
                             "Rename" to { renaming = true },
-                            "Dismantle" to { dismantling = true },
+                            // No confirmation: the list underneath offers Undo, as for a deleted task.
+                            "Dismantle" to vm::dismantleGroup,
                         ),
                     )
                 }
@@ -305,16 +305,6 @@ fun GroupScreen(
     }
     if (renaming && group != null) {
         TextInputDialog("Rename group", group.group.title, "Rename", vm::renameGroup) { renaming = false }
-    }
-    if (dismantling && group != null) {
-        val single = group.activeCount + group.doneCount == 1
-        val tasks = if (single) "Its task stays, but becomes ungrouped." else "Its tasks stay, but become ungrouped."
-        ConfirmDialog(
-            heading = "Dismantle “${group.group.title}”?",
-            body = "$tasks Anything waiting on this group stops waiting.",
-            confirmLabel = "Dismantle",
-            onConfirm = vm::dismantleGroup,
-        ) { dismantling = false }
     }
 }
 
