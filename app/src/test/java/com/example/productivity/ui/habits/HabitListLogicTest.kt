@@ -39,6 +39,8 @@ class HabitListLogicTest {
         assertEquals("Mon, Wed, Fri", describe(Schedule.OnDays(setOf(FRIDAY, MONDAY, WEDNESDAY)), uk))
         assertEquals("Weekly", describe(Schedule.Weekly, uk))
         assertEquals("3× a week", describe(Schedule.PerWeek(3), uk))
+        assertEquals("Weekly · Sat", describe(Schedule.PerWeek(1, setOf(SATURDAY)), uk))
+        assertEquals("3× a week · Mon, Wed, Fri", describe(Schedule.PerWeek(3, setOf(FRIDAY, MONDAY, WEDNESDAY)), uk))
     }
 
     @Test

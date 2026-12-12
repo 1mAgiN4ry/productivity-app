@@ -39,13 +39,14 @@ internal val ScheduleSaver = Saver<Schedule, String>(
     save = {
         when (it) {
             is Schedule.OnDays -> "days:" + it.days.joinToString(",") { day -> day.value.toString() }
-            is Schedule.PerWeek -> "week:${it.times}"
+            is Schedule.PerWeek -> "week:${it.times}:" + it.days.joinToString(",") { day -> day.value.toString() }
         }
     },
     restore = {
         val (kind, value) = it.split(":", limit = 2)
         if (kind == "week") {
-            Schedule.PerWeek(value.toInt())
+            val (times, days) = (value.split(":", limit = 2) + "").let { parts -> parts[0] to parts[1] }
+            Schedule.PerWeek(times.toInt(), days.split(",").filter(String::isNotEmpty).mapTo(mutableSetOf()) { day -> DayOfWeek.of(day.toInt()) })
         } else {
             Schedule.OnDays(value.split(",").mapTo(mutableSetOf()) { day -> DayOfWeek.of(day.toInt()) })
         }
@@ -58,16 +59,21 @@ internal fun weekInLocaleOrder(locale: Locale): List<DayOfWeek> {
     return (0L until 7L).map(first::plus)
 }
 
-/** "Daily", "Weekdays", "Mon, Wed, Fri", "Weekly", "3× a week". */
+/** "Daily", "Weekdays", "Mon, Wed, Fri", "Weekly", "3× a week", "Weekly · Sat". */
 internal fun describe(schedule: Schedule, locale: Locale): String = when (schedule) {
     Schedule.Daily -> "Daily"
-    is Schedule.OnDays -> when (schedule.days) {
-        WEEKDAYS -> "Weekdays"
-        setOf(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY) -> "Weekends"
-        else -> weekInLocaleOrder(locale).filter { it in schedule.days }
-            .joinToString(", ") { it.getDisplayName(TextStyle.SHORT, locale) }
+    is Schedule.OnDays -> days(schedule.days, locale)
+    is Schedule.PerWeek -> {
+        val often = if (schedule.times == 1) "Weekly" else "${schedule.times}× a week"
+        if (schedule.days.isEmpty()) often else "$often · ${days(schedule.days, locale)}"
     }
-    is Schedule.PerWeek -> if (schedule.times == 1) "Weekly" else "${schedule.times}× a week"
+}
+
+private fun days(days: Set<DayOfWeek>, locale: Locale): String = when (days) {
+    WEEKDAYS -> "Weekdays"
+    setOf(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY) -> "Weekends"
+    else -> weekInLocaleOrder(locale).filter { it in days }
+        .joinToString(", ") { it.getDisplayName(TextStyle.SHORT, locale) }
 }
 
 /**
@@ -112,14 +118,31 @@ internal fun SchedulePicker(schedule: Schedule, onChange: (Schedule) -> Unit) {
                 )
             }
             ScheduleKind.Weekly -> {
-                val times = (schedule as? Schedule.PerWeek)?.times ?: 1
-                Text("Days a week, any days", style = dmSans(13, FontWeight.Bold, GruvFg3))
+                val weekly = schedule as? Schedule.PerWeek ?: Schedule.Weekly
+                Text("Days a week", style = dmSans(13, FontWeight.Bold, GruvFg3))
                 ToggleChips(
                     options = (1..6).toList(),
-                    selected = setOf(times),
+                    selected = setOf(weekly.times),
                     label = { "$it×" },
                     role = Role.RadioButton,
-                    onToggle = { onChange(Schedule.PerWeek(it)) },
+                    onToggle = { onChange(weekly.copy(times = it)) },
+                )
+                Text("Shows on", style = dmSans(13, FontWeight.Bold, GruvFg3))
+                ToggleChips(
+                    options = weekInLocaleOrder(locale),
+                    selected = weekly.days,
+                    label = { it.getDisplayName(TextStyle.SHORT, locale) },
+                    onToggle = { day ->
+                        onChange(weekly.copy(days = if (day in weekly.days) weekly.days - day else weekly.days + day))
+                    },
+                )
+                Text(
+                    if (weekly.days.isEmpty()) {
+                        "No days chosen: it shows every day until the week's done."
+                    } else {
+                        "Doing it on another day still counts. If a chosen day is missed, it stays on the list until the week's done."
+                    },
+                    style = dmSans(13, color = GruvFg3),
                 )
             }
         }
