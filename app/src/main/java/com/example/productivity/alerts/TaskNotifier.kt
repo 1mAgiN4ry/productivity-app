@@ -99,6 +99,7 @@ class TaskNotifier(
             .setContentTitle(task.title)
             .setContentText(text)
             .setContentIntent(openTask(task.id))
+            .addAction(0, "Mark done", markDoneIntent(task.id))
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setAutoCancel(true)
             .setWhen(alert.at.toEpochMilli())
@@ -109,6 +110,16 @@ class TaskNotifier(
         } catch (_: SecurityException) {
             // Permission revoked between the check and the post.
         }
+    }
+
+    /** The notification's "Mark done" button: finishes the task without opening the app. */
+    suspend fun markDone(taskId: Long) {
+        val task = repo.getTask(taskId)
+        if (task != null && task.state.isActive) repo.setState(taskId, TaskState.Done)
+        // Straight away; the next check would also clear it, as the task is no longer active.
+        val manager = NotificationManagerCompat.from(context)
+        manager.cancel(TAG_REMINDER, taskId.toInt())
+        manager.cancel(TAG_CHECK_BACK, taskId.toInt())
     }
 
     /** Takes down notifications for tasks since finished, deleted, or no longer waiting. */
@@ -145,6 +156,15 @@ class TaskNotifier(
         // One per task, so each notification opens its own task.
         return PendingIntent.getActivity(context, taskId.toInt(), intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
+
+    private fun markDoneIntent(taskId: Long): PendingIntent = PendingIntent.getBroadcast(
+        context,
+        taskId.toInt(),
+        Intent(context, TaskAlertReceiver::class.java)
+            .setAction(TaskAlertReceiver.ACTION_MARK_DONE)
+            .putExtra(TaskAlertReceiver.EXTRA_TASK_ID, taskId),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
 
     private fun tagOf(kind: TaskAlert.Kind) = when (kind) {
         TaskAlert.Kind.Reminder -> TAG_REMINDER
