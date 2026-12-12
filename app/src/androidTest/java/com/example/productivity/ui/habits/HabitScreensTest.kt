@@ -7,13 +7,16 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isOn
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.room.Room
@@ -21,7 +24,9 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.productivity.data.AppDatabase
 import com.example.productivity.data.habits.HabitRepository
+import com.example.productivity.data.habits.Schedule
 import com.example.productivity.ui.theme.GruvboxTheme
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -68,7 +73,7 @@ class HabitScreensTest {
         val vm = HabitViewModel(repo, undo, writes)
         compose.setContent { GruvboxTheme { HabitTrackerScreen(vm, onOpenHabit) } }
         // The list fills in once the database answers.
-        for (title in titles()) compose.waitUntilExactlyOneExists(hasText(title), timeoutMillis = 5_000)
+        for (title in dueTitles()) compose.waitUntilExactlyOneExists(hasText(title), timeoutMillis = 5_000)
     }
 
     private fun showDetail(habitId: Long, onBack: () -> Unit = {}) {
@@ -82,6 +87,14 @@ class HabitScreensTest {
         compose.waitUntilExactlyOneExists(hasContentDescription("Habit name"), timeoutMillis = 5_000)
 
     private fun titles() = runBlocking { repo.habits.first().map { it.habit.title } }
+
+    private fun dueTitles() = runBlocking { repo.habits.first().filter { it.isDue }.map { it.habit.title } }
+
+    /** Days ticked for one checkpoint of [habitId]. */
+    private fun ticks(habitId: Long, checkpointId: Long) =
+        runBlocking { db.habitDao().getChecks(habitId).count { it.checkpointId == checkpointId } }
+
+    private fun scheduleOf(id: Long) = runBlocking { repo.habits.first().single { it.habit.id == id }.schedule }
 
     private fun doneDates(id: Long) = runBlocking { db.habitDao().getChecks(id).map { it.date }.toSet() }
 
@@ -135,17 +148,17 @@ class HabitScreensTest {
         showDetail(id)
         // Yesterday may be in last month: go there first if so.
         val yesterday = today.minusDays(1)
-        if (yesterday.month != today.month) compose.onNodeWithContentDescription("Previous month").performClick()
+        if (yesterday.month != today.month) compose.onNodeWithContentDescription("Previous month").performScrollTo().performClick()
 
-        compose.onNodeWithContentDescription(dayLabel(yesterday)).performClick()
+        compose.onNodeWithContentDescription(dayLabel(yesterday)).performScrollTo().performClick()
         // Current streak, best streak and total.
         compose.waitUntilNodeCount(hasText("1 day"), 3, timeoutMillis = 5_000)
         assertEquals(setOf(yesterday), doneDates(id))
 
-        compose.onNodeWithContentDescription(dayLabel(yesterday)).performClick()
+        compose.onNodeWithContentDescription(dayLabel(yesterday)).performScrollTo().performClick()
         waitFor { yesterday !in doneDates(id) }
 
-        if (yesterday.month != today.month) compose.onNodeWithContentDescription("Next month").performClick()
+        if (yesterday.month != today.month) compose.onNodeWithContentDescription("Next month").performScrollTo().performClick()
         val tomorrow = today.plusDays(1)
         if (tomorrow.month == today.month) {
             compose.onNodeWithContentDescription(dayLabel(tomorrow)).assertIsNotEnabled()
@@ -176,11 +189,85 @@ class HabitScreensTest {
         }
 
         awaitDetailLoaded()
-        compose.onNodeWithText("Delete habit").performClick()
+        compose.onNodeWithText("Delete habit").performScrollTo().performClick()
         waitFor { !onDetail && titles().isEmpty() }
         compose.onNodeWithText("Undo").performClick()
         waitFor { titles() == listOf("Stretch") }
         // Its history comes back too.
         assertEquals(setOf(today), doneDates(id))
+    }
+
+    @Test
+    fun theNewSheetSetsASchedule() {
+        showList()
+        compose.onNodeWithText("New").performClick()
+        compose.onNodeWithText("e.g. Stretch for 10 minutes").performTextInput("Gym")
+        compose.onNodeWithText("Weekly").performClick()
+        compose.onNodeWithText("3×").performClick()
+        compose.onNodeWithText("Create habit").performClick()
+        waitFor { titles() == listOf("Gym") }
+        val id = runBlocking { repo.habits.first().single().habit.id }
+        assertEquals(Schedule.PerWeek(3), scheduleOf(id))
+    }
+
+    @Test
+    fun habitsNotDueTodayHideBehindTheEye() {
+        runBlocking {
+            repo.createHabit("Stretch")
+            repo.createHabit("Mow the lawn", Schedule.OnDays(setOf(today.dayOfWeek.plus(1))))
+        }
+        showList()
+        compose.onNodeWithText("Mow the lawn").assertDoesNotExist()
+        compose.onNodeWithText("1 not due today").performClick()
+        compose.waitUntilExactlyOneExists(hasText("Mow the lawn"), timeoutMillis = 5_000)
+        compose.onNodeWithText("Not due today").assertExists()
+        compose.onNodeWithContentDescription("Show habits not due today").performClick()
+        compose.waitUntilDoesNotExist(hasText("Mow the lawn"), timeoutMillis = 5_000)
+    }
+
+    @Test
+    fun eachCheckpointTicksOnTheList() {
+        val id = runBlocking { repo.createHabit("Teeth") }
+        val floss = runBlocking {
+            repo.renameCheckpoint(repo.checkpoints(id).single().id, "Brush")
+            repo.addCheckpoint(id, "Floss")
+            repo.checkpoints(id).single { it.title == "Floss" }.id
+        }
+        showList()
+        compose.waitUntilExactlyOneExists(hasText("Floss"), timeoutMillis = 5_000)
+        compose.onNodeWithText("0/2").assertExists()
+        compose.onNodeWithText("Floss").performClick()
+        waitFor { ticks(id, floss) == 1 }
+        compose.waitUntilExactlyOneExists(hasText("1/2"), timeoutMillis = 5_000)
+    }
+
+    @Test
+    fun checkpointsAreAddedOnTheHabitPageAndPastDaysTickedEach() {
+        val id = runBlocking { repo.createHabit("Teeth") }
+        showDetail(id)
+        compose.onNodeWithText("Add checkpoint").performClick()
+        compose.onNode(hasSetTextAction() and !hasContentDescription("Habit name")).performTextInput("Floss")
+        compose.onNodeWithText("Add").performClick()
+        waitFor { runBlocking { repo.checkpoints(id).size } == 2 }
+        compose.waitUntilExactlyOneExists(hasText("Counts as done"), timeoutMillis = 5_000)
+
+        // With two checkpoints, a day opens a sheet listing them.
+        val yesterday = today.minusDays(1)
+        if (yesterday.month != today.month) compose.onNodeWithContentDescription("Previous month").performScrollTo().performClick()
+        compose.onNodeWithContentDescription(dayLabel(yesterday)).performScrollTo().performClick()
+        compose.waitUntilExactlyOneExists(hasText("Floss") and isToggleable(), timeoutMillis = 5_000)
+        compose.onNode(hasText("Floss") and isToggleable()).performClick()
+        val flossId = runBlocking { repo.checkpoints(id).single { it.title == "Floss" }.id }
+        waitFor { runBlocking { db.habitDao().getChecks(id) }.any { it.checkpointId == flossId && it.date == yesterday } }
+    }
+
+    @Test
+    fun theScheduleChangesOnTheHabitPage() {
+        val id = runBlocking { repo.createHabit("Clear inbox") }
+        showDetail(id)
+        compose.onNodeWithText("Schedule").performClick()
+        compose.onNodeWithText("Some days").performClick()
+        waitFor { scheduleOf(id) == Schedule.OnDays(DayOfWeek.entries.take(5).toSet()) }
+        compose.waitUntilExactlyOneExists(hasText("Weekdays"), timeoutMillis = 5_000)
     }
 }
