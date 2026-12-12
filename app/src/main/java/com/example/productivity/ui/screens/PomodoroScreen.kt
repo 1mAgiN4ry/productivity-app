@@ -1,9 +1,12 @@
 package com.example.productivity.ui.screens
 
-import com.example.productivity.ui.tasks.TaskChoice
-import com.example.productivity.ui.tasks.TaskPickerSheet
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.rememberTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -36,6 +39,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -50,8 +54,10 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -63,9 +69,12 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.example.productivity.ui.tasks.TaskChoice
+import com.example.productivity.ui.tasks.TaskPickerSheet
 import com.example.productivity.ui.theme.DmMono
 import com.example.productivity.ui.theme.DmSans
 import com.example.productivity.ui.theme.PomodoroInk
+import kotlin.math.roundToInt
 
 /**
  * Pomodoro "timer ready" screen, built from the design reference.
@@ -196,35 +205,89 @@ private fun ModePicker(
         }
 
         // The open list is a popup laid exactly over the closed pill, so it draws above the
-        // dial and closes on any tap outside it (including the navbar) or on Back.
-        if (expanded) {
+        // dial and closes on any tap outside it (including the navbar) or on Back. It stays
+        // until its closing animation has finished.
+        val visibility = remember { MutableTransitionState(expanded) }
+        visibility.targetState = expanded
+        if (visibility.currentState || visibility.targetState) {
             Popup(
                 alignment = Alignment.TopStart,
                 onDismissRequest = { expanded = false },
                 properties = PopupProperties(focusable = true),
             ) {
-                PickerSurface(modeColor, Modifier.width(220.dp)) {
-                    PomodoroMode.entries.forEach { option ->
-                        val selected = option == mode
-                        PickerRow(
-                            modifier = Modifier.selectable(
-                                selected = selected,
-                                role = Role.Tab,
-                            ) {
-                                onModeChange(option)
-                                expanded = false
-                            },
-                            background = if (selected) PomodoroInk else Color.Transparent,
-                            contentColor = if (selected) modeColor else PomodoroInk,
-                        ) {
-                            Text(option.label, style = PickerTextStyle)
-                        }
-                    }
+                ModeList(visibility, mode, modeColor) { option ->
+                    onModeChange(option)
+                    expanded = false
                 }
             }
         }
     }
 }
+
+/**
+ * The open list. It grows down out of the closed pill on a soft spring, fading in over it, with
+ * the rows drifting into place one after another; closing plays it back, a little quicker.
+ */
+@Composable
+private fun ModeList(
+    visibility: MutableTransitionState<Boolean>,
+    mode: PomodoroMode,
+    modeColor: Color,
+    onPick: (PomodoroMode) -> Unit,
+) {
+    val transition = rememberTransition(visibility, label = "ModeList")
+    val reveal by transition.animateFloat(
+        transitionSpec = {
+            if (targetState) spring(dampingRatio = 0.75f, stiffness = 380f) else tween(180, easing = FastOutLinearInEasing)
+        },
+        label = "Reveal",
+    ) { open -> if (open) 1f else 0f }
+    val fade by transition.animateFloat(
+        transitionSpec = { tween(if (targetState) 160 else 140) },
+        label = "Fade",
+    ) { open -> if (open) 1f else 0f }
+
+    val shape = RoundedCornerShape(24.dp)
+    CompositionLocalProvider(LocalContentColor provides PomodoroInk) {
+        Column(
+            modifier = Modifier
+                .width(220.dp)
+                .graphicsLayer { alpha = fade }
+                // Outside the height change below, so the rounded border grows with the list
+                // rather than the list being cut off by it.
+                .clip(shape)
+                .background(modeColor)
+                .border(2.dp, PomodoroInk, shape)
+                .layout { measurable, constraints ->
+                    val list = measurable.measure(constraints)
+                    val closed = 48.dp.roundToPx() // The closed pill's height.
+                    val height = (closed + (list.height - closed) * reveal).roundToInt().coerceAtLeast(0)
+                    layout(list.width, height) { list.place(0, 0) }
+                }
+                .padding(2.dp),
+        ) {
+            PomodoroMode.entries.forEachIndexed { index, option ->
+                val selected = option == mode
+                // Each row follows the reveal a beat behind the one above it.
+                val rowReveal = ((reveal - index * ROW_STAGGER) / (1f - 2 * ROW_STAGGER)).coerceIn(0f, 1f)
+                PickerRow(
+                    modifier = Modifier
+                        .graphicsLayer {
+                            alpha = rowReveal
+                            translationY = (1f - rowReveal) * -6.dp.toPx()
+                        }
+                        .selectable(selected = selected, role = Role.Tab) { onPick(option) },
+                    background = if (selected) PomodoroInk else Color.Transparent,
+                    contentColor = if (selected) modeColor else PomodoroInk,
+                ) {
+                    Text(option.label, style = PickerTextStyle)
+                }
+            }
+        }
+    }
+}
+
+private const val ROW_STAGGER = 0.12f
 
 /** The picker's outlined pill; used for both the closed button and the open list. */
 @Composable
