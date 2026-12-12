@@ -27,6 +27,12 @@ abstract class AppDatabase : RoomDatabase() {
 
     companion object {
         fun create(context: Context): AppDatabase =
-            Room.databaseBuilder(context, AppDatabase::class.java, "productivity.db").build()
+            Room.databaseBuilder(context, AppDatabase::class.java, NAME)
+                // No destructive fallback: a missing migration should fail loudly in testing,
+                // not silently delete someone's tasks. See Migrations.kt.
+                .addMigrations(*ALL_MIGRATIONS)
+                .build()
+
+        const val NAME = "productivity.db"
     }
 }

@@ -1,0 +1,99 @@
+package com.example.productivity.data
+
+import android.content.Context
+import androidx.room.Room
+import androidx.room.testing.MigrationTestHelper
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.example.productivity.data.tasks.Reminder
+import com.example.productivity.data.tasks.TaskState
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.time.LocalDate
+import java.time.LocalTime
+
+/**
+ * Upgrades databases built from the exported schemas in `app/schemas` to the current one, as an
+ * app update would on someone's phone. Fails if a schema change has no migration, or if the
+ * entities changed without bumping the database version.
+ */
+@RunWith(AndroidJUnit4::class)
+class MigrationTest {
+
+    private val app = ApplicationProvider.getApplicationContext<Context>()
+
+    @get:Rule
+    val helper = MigrationTestHelper(
+        InstrumentationRegistry.getInstrumentation(),
+        AppDatabase::class.java,
+    )
+
+    @After
+    fun tearDown() {
+        app.deleteDatabase(TEST_DB)
+    }
+
+    @Test
+    fun everyExportedVersionUpgradesToTheCurrentSchema() {
+        val versions = exportedVersions()
+        assertTrue("No exported schemas found", versions.isNotEmpty())
+        for (version in versions) {
+            helper.createDatabase(TEST_DB, version).close()
+            // Opening runs the migrations and checks the result against the current entities.
+            openCurrent().close()
+            app.deleteDatabase(TEST_DB)
+        }
+    }
+
+    @Test
+    fun tasksFromVersion1SurviveTheUpgrade() {
+        helper.createDatabase(TEST_DB, 1).apply {
+            execSQL("INSERT INTO `groups` (id, title, createdAt) VALUES (1, 'Moving', 0)")
+            execSQL(
+                "INSERT INTO tasks (id, title, state, groupId, dueDate, createdAt, reminder_daysBeforeDue, reminder_time) " +
+                    "VALUES (1, 'Pack boxes', 'Open', 1, 20000, 0, 2, 540)"
+            )
+            execSQL(
+                "INSERT INTO tasks (id, title, state, createdAt) VALUES (2, 'Hand back keys', 'Open', 0)"
+            )
+            execSQL("INSERT INTO task_depends_on_task (taskId, dependsOnTaskId) VALUES (2, 1)")
+            close()
+        }
+
+        val db = openCurrent()
+        runBlocking {
+            val dao = db.taskDao()
+            val tasks = dao.getTasks().sortedBy { it.id }
+            assertEquals(listOf("Pack boxes", "Hand back keys"), tasks.map { it.title })
+            assertEquals(1L, tasks[0].groupId)
+            assertEquals(LocalDate.ofEpochDay(20000), tasks[0].dueDate)
+            assertEquals(Reminder(daysBeforeDue = 2, time = LocalTime.of(9, 0)), tasks[0].reminder)
+            assertEquals(TaskState.Open, tasks[1].state)
+            assertEquals(listOf(2L to 1L), dao.getTaskDependencies().map { it.taskId to it.dependsOnTaskId })
+        }
+        db.close()
+    }
+
+    private fun openCurrent(): AppDatabase =
+        Room.databaseBuilder(app, AppDatabase::class.java, TEST_DB)
+            .addMigrations(*ALL_MIGRATIONS)
+            .build()
+            .also { it.openHelper.writableDatabase }
+
+    /** The versions in app/schemas, packaged into the test APK's assets. */
+    private fun exportedVersions(): List<Int> =
+        InstrumentationRegistry.getInstrumentation().context.assets
+            .list(AppDatabase::class.java.name).orEmpty()
+            .mapNotNull { it.removeSuffix(".json").toIntOrNull() }
+            .sorted()
+
+    private companion object {
+        const val TEST_DB = "migration-test.db"
+    }
+}
