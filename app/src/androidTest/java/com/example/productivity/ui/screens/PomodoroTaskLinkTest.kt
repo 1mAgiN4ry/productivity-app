@@ -11,7 +11,14 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.productivity.data.AppDatabase
 import com.example.productivity.data.tasks.TaskRepository
+import com.example.productivity.timer.PomodoroTask
+import com.example.productivity.timer.PomodoroTimer
 import com.example.productivity.ui.tasks.TaskChoice
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -28,6 +35,7 @@ class PomodoroTaskLinkTest {
     private lateinit var db: AppDatabase
     private lateinit var repo: TaskRepository
     private val store = ViewModelStore()
+    private val timerScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var vm: PomodoroViewModel
 
     @Before
@@ -35,14 +43,20 @@ class PomodoroTaskLinkTest {
         db = Room.inMemoryDatabaseBuilder(app, AppDatabase::class.java).build()
         repo = TaskRepository(db)
         vm = onMain {
-            val factory = viewModelFactory { initializer { PomodoroViewModel(app, repo) } }
+            // No store or effects: no saved state, notifications or alarms in tests.
+            val timer = PomodoroTimer(timerScope, { id -> repo.observeTask(id).map { it?.task?.title } })
+            val factory = viewModelFactory { initializer { PomodoroViewModel(app, timer, repo) } }
             ViewModelProvider(store, factory)[PomodoroViewModel::class.java]
         }
     }
 
     @After
     fun tearDown() {
-        onMain { store.clear() } // Stops the timer and the title-following before the database closes.
+        // Stops the timer and the title-following before the database closes.
+        onMain {
+            store.clear()
+            timerScope.cancel()
+        }
         db.close()
     }
 

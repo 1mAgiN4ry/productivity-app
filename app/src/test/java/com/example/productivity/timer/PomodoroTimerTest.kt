@@ -1,0 +1,121 @@
+package com.example.productivity.timer
+
+import com.example.productivity.ui.screens.PomodoroMode
+import com.example.productivity.ui.screens.PomodoroState
+import com.example.productivity.ui.screens.TimerStatus
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.emptyFlow
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class PomodoroTimerTest {
+
+    private var clock = 1_000_000L
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+    private val store = FakeStore()
+    private val effects = FakeEffects()
+
+    @After
+    fun tearDown() = scope.cancel()
+
+    private fun timer() = PomodoroTimer(scope, { emptyFlow() }, store, effects, now = { clock })
+
+    private fun running(mode: PomodoroMode, endsAt: Long) = TimerStore.Saved(
+        PomodoroState(mode, session = 2, status = TimerStatus.Running),
+        endsAt,
+        PomodoroTask("Essay", 7),
+    )
+
+    @Test
+    fun `a session still running when the process died carries on`() {
+        store.saved = running(PomodoroMode.Focus, endsAt = clock + 60_000)
+        val timer = timer()
+
+        assertEquals(TimerStatus.Running, timer.state.status)
+        assertEquals(60_000L, timer.state.remainingMillis)
+        assertEquals(PomodoroTask("Essay", 7), timer.task)
+        assertEquals(TimerStatus.Running, effects.updates.last().status) // Notification and alarm back.
+    }
+
+    @Test
+    fun `a session that just ran out while the process was dead finishes with an alert`() {
+        store.saved = running(PomodoroMode.Focus, endsAt = clock - 1_000)
+        val timer = timer()
+
+        assertEquals(PomodoroState(PomodoroMode.ShortBreak, session = 2), timer.state)
+        assertEquals(listOf(PomodoroMode.Focus), effects.finished)
+        assertEquals(timer.state, store.saved!!.state)
+    }
+
+    @Test
+    fun `a session that ran out long ago finishes silently`() {
+        store.saved = running(PomodoroMode.ShortBreak, endsAt = clock - 3_600_000)
+        val timer = timer()
+
+        assertEquals(PomodoroState(PomodoroMode.Focus, session = 3), timer.state)
+        assertEquals(emptyList<PomodoroMode>(), effects.finished)
+    }
+
+    @Test
+    fun `pausing saves what's left`() {
+        val timer = timer()
+        timer.start()
+        clock += 10_000
+        timer.pause()
+
+        val saved = store.saved!!.state
+        assertEquals(TimerStatus.Paused, saved.status)
+        assertEquals(PomodoroMode.Focus.durationMillis - 10_000, saved.remainingMillis)
+        assertEquals(TimerStatus.Paused, effects.updates.last().status)
+    }
+
+    @Test
+    fun `the alarm finishes the session only once it's due`() {
+        val timer = timer()
+        timer.start()
+
+        clock += PomodoroMode.Focus.durationMillis - 1
+        timer.checkFinished()
+        assertEquals(TimerStatus.Running, timer.state.status)
+
+        clock += 1
+        timer.checkFinished()
+        assertEquals(PomodoroMode.ShortBreak, timer.state.mode)
+        assertEquals(TimerStatus.Ready, timer.state.status)
+        assertEquals(listOf(PomodoroMode.Focus), effects.finished)
+
+        timer.checkFinished() // A late duplicate does nothing.
+        assertEquals(listOf(PomodoroMode.Focus), effects.finished)
+    }
+
+    @Test
+    fun `nothing saved starts a fresh timer`() {
+        val timer = timer()
+        assertEquals(PomodoroState(), timer.state)
+        assertNull(timer.task.taskId)
+    }
+
+    private class FakeStore : TimerStore {
+        var saved: TimerStore.Saved? = null
+        override fun load() = saved
+        override fun save(saved: TimerStore.Saved) {
+            this.saved = saved
+        }
+    }
+
+    private class FakeEffects : TimerEffects {
+        val updates = mutableListOf<PomodoroState>()
+        val finished = mutableListOf<PomodoroMode>()
+        override fun update(state: PomodoroState, endsAt: Long) {
+            updates += state
+        }
+        override fun finished(ended: PomodoroMode, next: PomodoroState) {
+            finished += ended
+        }
+    }
+}

@@ -472,7 +472,7 @@ private fun TaskField(
     }
 }
 
-private fun formatTime(totalSeconds: Long): String =
+internal fun formatTime(totalSeconds: Long): String =
     "%d:%02d".format(totalSeconds / 60, totalSeconds % 60)
 
 // Stroke icons copied from the design's SVGs (24x24 viewBox).

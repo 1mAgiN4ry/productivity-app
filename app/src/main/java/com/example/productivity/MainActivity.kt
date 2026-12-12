@@ -1,9 +1,15 @@
 package com.example.productivity
 
+import android.Manifest
 import android.app.Activity
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -23,8 +29,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavDestination.Companion.hierarchy
@@ -38,6 +48,7 @@ import com.example.productivity.ui.screens.HabitTrackerScreen
 import com.example.productivity.ui.screens.PomodoroViewModel
 import com.example.productivity.ui.screens.PomodoroScreen
 import com.example.productivity.ui.screens.SettingsScreen
+import com.example.productivity.ui.screens.TimerStatus
 import com.example.productivity.ui.tasks.TaskRoutes
 import com.example.productivity.ui.tasks.taskGraph
 import com.example.productivity.ui.theme.GruvBg0
@@ -47,20 +58,49 @@ import com.example.productivity.ui.theme.PomodoroInk
 import com.example.productivity.ui.theme.ProductivityAppTheme
 
 class MainActivity : ComponentActivity() {
+
+    /** Bumped each time a timer notification is tapped; the screen then shows the Pomodoro tab. */
+    private var pomodoroRequests by mutableIntStateOf(0)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Not when recreated (e.g. rotation): the tap was already handled.
+        if (savedInstanceState == null) handle(intent)
         setContent {
             ProductivityAppTheme {
-                MainAppScreen()
+                MainAppScreen(pomodoroRequests)
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handle(intent)
+    }
+
+    private fun handle(intent: Intent?) {
+        if (intent?.getBooleanExtra(EXTRA_OPEN_POMODORO, false) == true) pomodoroRequests++
+    }
+
+    companion object {
+        const val EXTRA_OPEN_POMODORO = "open_pomodoro"
     }
 }
 
 @Composable
-fun MainAppScreen() {
+fun MainAppScreen(pomodoroRequests: Int = 0) {
     val navController = rememberNavController()
+    val showPomodoro = {
+        navController.navigate(Screen.Pomodoro.route) {
+            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+    LaunchedEffect(pomodoroRequests) {
+        if (pomodoroRequests > 0) showPomodoro()
+    }
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val destination = navBackStackEntry?.destination
 
@@ -77,6 +117,7 @@ fun MainAppScreen() {
     // the navbar and system bars can follow the current Pomodoro mode.
     val pomodoro: PomodoroViewModel = viewModel()
     val onPomodoro = activeScreen == Screen.Pomodoro
+    val askForNotifications = rememberNotificationPermissionRequest()
 
     val targetColor = when {
         onPomodoro -> pomodoro.state.mode.color
@@ -187,7 +228,10 @@ fun MainAppScreen() {
                 PomodoroScreen(
                     state = pomodoro.state,
                     onModeChange = pomodoro::selectMode,
-                    onStartPause = pomodoro::toggle,
+                    onStartPause = {
+                        if (pomodoro.state.status != TimerStatus.Running) askForNotifications()
+                        pomodoro.toggle()
+                    },
                     onReset = pomodoro::reset,
                     taskTitle = pomodoro.task.title,
                     onTaskTyped = pomodoro::typeTask,
@@ -197,12 +241,9 @@ fun MainAppScreen() {
                 )
             }
             taskGraph(navController, onStartPomodoro = { taskId ->
+                askForNotifications()
                 pomodoro.startOn(taskId)
-                navController.navigate(Screen.Pomodoro.route) {
-                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                    launchSingleTop = true
-                    restoreState = true
-                }
+                showPomodoro()
             })
             composable(Screen.HabitTracker.route) {
                 HabitTrackerScreen()
@@ -210,6 +251,24 @@ fun MainAppScreen() {
             composable(Screen.Settings.route) {
                 SettingsScreen()
             }
+        }
+    }
+}
+
+/**
+ * Android 13+ needs permission for the timer's countdown and "session over" notifications.
+ * Asked for when a session is started; once denied for good, the system stops showing the
+ * dialog and the timer falls back to the in-app chime.
+ */
+@Composable
+private fun rememberNotificationPermissionRequest(): () -> Unit {
+    if (Build.VERSION.SDK_INT < 33) return {}
+    val context = LocalContext.current
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    return {
+        val permission = Manifest.permission.POST_NOTIFICATIONS
+        if (ContextCompat.checkSelfPermission(context, permission) != PackageManager.PERMISSION_GRANTED) {
+            launcher.launch(permission)
         }
     }
 }

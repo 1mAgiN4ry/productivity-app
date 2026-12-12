@@ -7,10 +7,15 @@ import com.example.productivity.data.AppDatabase
 import com.example.productivity.data.tasks.SampleData
 import com.example.productivity.data.tasks.TaskFilterStore
 import com.example.productivity.data.tasks.TaskRepository
+import com.example.productivity.timer.AndroidTimerEffects
+import com.example.productivity.timer.PomodoroTimer
+import com.example.productivity.timer.PrefsTimerStore
+import com.example.productivity.timer.TimerNotifications
 import com.example.productivity.ui.tasks.TaskUndo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /** App-wide singletons, created once per process. */
@@ -25,6 +30,14 @@ class AppContainer(context: Context) {
      * keystroke of a title edit as you tap Back). Screen-scoped coroutines would cancel them.
      */
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /** App-wide, not screen-scoped, so a session keeps running in the background. */
+    val pomodoroTimer = PomodoroTimer(
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+        taskTitle = { id -> taskRepository.observeTask(id).map { it?.task?.title } },
+        store = PrefsTimerStore(context),
+        effects = AndroidTimerEffects(context),
+    )
 }
 
 class ProductivityApp : Application() {
@@ -34,6 +47,7 @@ class ProductivityApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        TimerNotifications.createChannels(this)
         container = AppContainer(this)
         if ((applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
             loadSampleDataOnce()
