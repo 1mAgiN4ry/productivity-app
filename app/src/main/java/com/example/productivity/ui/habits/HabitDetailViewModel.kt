@@ -40,6 +40,11 @@ class HabitDetailViewModel(
         writes.launch { repo.setTick(checkpointId, date, done) }
     }
 
+    /** Sets a day (or for a weekly-style habit, its week) aside, or stops doing so. */
+    fun setSkip(date: LocalDate, skipped: Boolean) {
+        writes.launch { repo.setSkip(habitId, date, skipped) }
+    }
+
     fun setSchedule(schedule: Schedule) {
         writes.launch { repo.setSchedule(habitId, schedule) }
     }

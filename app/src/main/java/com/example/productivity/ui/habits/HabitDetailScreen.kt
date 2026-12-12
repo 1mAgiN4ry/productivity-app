@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarDuration
@@ -34,6 +35,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
@@ -47,6 +49,7 @@ import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.productivity.data.habits.HabitCheckpoint
 import com.example.productivity.data.habits.HabitDetail
+import com.example.productivity.data.habits.Schedule
 import com.example.productivity.ui.components.AppIcons
 import com.example.productivity.ui.components.AppSheet
 import com.example.productivity.ui.components.AppSnackbar
@@ -59,6 +62,7 @@ import com.example.productivity.ui.components.SectionLabel
 import com.example.productivity.ui.components.SheetBody
 import com.example.productivity.ui.components.TextInputDialog
 import com.example.productivity.ui.components.bottomRule
+import com.example.productivity.ui.components.dashedBorder
 import com.example.productivity.ui.components.dmSans
 import com.example.productivity.ui.theme.GruvBg0
 import com.example.productivity.ui.theme.GruvBg1
@@ -153,15 +157,8 @@ fun HabitDetailScreen(vm: HabitDetailViewModel, onBack: () -> Unit) {
                     today = detail.today,
                     stateOf = history::dayState,
                     isScheduled = history::isScheduled,
-                    onDayClick = { date ->
-                        val onDay = history.checkpointsOn(date)
-                        val single = onDay.singleOrNull()
-                        if (single != null) {
-                            vm.setTick(single.id, date, single.id !in history.ticksOn(date))
-                        } else if (onDay.isNotEmpty()) {
-                            dialog = PageDialog.Day(date.toEpochDay())
-                        }
-                    },
+                    isSkipped = history::isSkipped,
+                    onDayClick = { date -> dialog = PageDialog.Day(date.toEpochDay()) },
                 )
 
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -224,6 +221,7 @@ fun HabitDetailScreen(vm: HabitDetailViewModel, onBack: () -> Unit) {
             detail = detail,
             date = LocalDate.ofEpochDay(open.epochDay),
             onTick = { id, done -> vm.setTick(id, LocalDate.ofEpochDay(open.epochDay), done) },
+            onSkip = { vm.setSkip(LocalDate.ofEpochDay(open.epochDay), it) },
             onDismiss = { dialog = null },
         )
         null -> Unit
@@ -390,13 +388,24 @@ private fun CheckpointRow(
     }
 }
 
-/** One past day of a habit with several checkpoints: tick each as it was. */
+/**
+ * One day of a habit: tick what was done (each checkpoint, or the habit itself if it has just
+ * one), or set the day aside. For a weekly-style habit, skipping sets aside the whole week.
+ */
 @Composable
-private fun DaySheet(detail: HabitDetail, date: LocalDate, onTick: (Long, Boolean) -> Unit, onDismiss: () -> Unit) {
+private fun DaySheet(
+    detail: HabitDetail,
+    date: LocalDate,
+    onTick: (Long, Boolean) -> Unit,
+    onSkip: (Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
     val locale = LocalConfiguration.current.locales[0]
     val history = detail.history
     val ticked = history.ticksOn(date)
     val onDay = history.checkpointsOn(date)
+    val weekly = history.setupOn(date).schedule is Schedule.PerWeek
+    val skipped = history.isSkipped(date)
     AppSheet(onDismiss) {
         SheetBody {
             Text(
@@ -406,27 +415,58 @@ private fun DaySheet(detail: HabitDetail, date: LocalDate, onTick: (Long, Boolea
             Column {
                 for (checkpoint in onDay) {
                     val done = checkpoint.id in ticked
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 52.dp)
-                            .toggleable(value = done, role = Role.Checkbox, onValueChange = { onTick(checkpoint.id, it) })
-                            .bottomRule(GruvBg2),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    ) {
-                        SquircleTick(checked = done, size = 22.dp)
-                        Text(checkpoint.label(detail), style = dmSans(16, FontWeight.Medium, GruvFg0))
-                    }
+                    SheetToggleRow(
+                        label = if (onDay.size == 1) "Done" else checkpoint.label(detail),
+                        checked = done,
+                        onChange = { onTick(checkpoint.id, it) },
+                    ) { SquircleTick(checked = done, size = 22.dp) }
                 }
+                SheetToggleRow(
+                    label = if (weekly) "Skip this week" else "Skip this day",
+                    checked = skipped,
+                    onChange = onSkip,
+                ) { SkipMark(skipped) }
             }
             val minimum = history.minimumOn(date)
             Text(
-                if (minimum == onDay.size) "All ${onDay.size} make the day count." else "Any $minimum of ${onDay.size} make the day count.",
+                when {
+                    weekly && skipped -> "This week is set aside: it won't count, and won't break the streak."
+                    skipped -> "This day is set aside: it won't count, and won't break the streak."
+                    onDay.size == 1 -> "Skip a day you couldn't do it, so it doesn't break the streak."
+                    minimum == onDay.size -> "All ${onDay.size} make the day count."
+                    else -> "Any $minimum of ${onDay.size} make the day count."
+                },
                 style = dmSans(13, color = GruvFg3),
             )
         }
     }
+}
+
+@Composable
+private fun SheetToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit, mark: @Composable () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .toggleable(value = checked, role = Role.Checkbox, onValueChange = onChange)
+            .bottomRule(GruvBg2),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        mark()
+        Text(label, style = dmSans(16, FontWeight.Medium, GruvFg0))
+    }
+}
+
+/** The calendar's dashed ring, small: filled in when skipped. */
+@Composable
+private fun SkipMark(skipped: Boolean) {
+    Box(
+        Modifier
+            .size(22.dp)
+            .dashedBorder(GruvFg0, radius = 11.dp)
+            .then(if (skipped) Modifier.padding(5.dp).clip(CircleShape).background(GruvFg0) else Modifier),
+    )
 }
 
 /** Keeps the open pop-up across rotation. */

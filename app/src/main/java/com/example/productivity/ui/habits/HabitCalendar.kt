@@ -36,6 +36,7 @@ import com.example.productivity.data.habits.HabitStats
 import com.example.productivity.data.habits.StreakUnit
 import com.example.productivity.ui.components.AppIcons
 import com.example.productivity.ui.components.PlainIconButton
+import com.example.productivity.ui.components.dashedBorder
 import com.example.productivity.ui.components.dmMono
 import com.example.productivity.ui.components.dmSans
 import com.example.productivity.ui.theme.GruvBg0
@@ -60,6 +61,7 @@ internal fun HabitCalendar(
     stateOf: (LocalDate) -> DayState,
     onDayClick: (LocalDate) -> Unit,
     isScheduled: (LocalDate) -> Boolean = { true },
+    isSkipped: (LocalDate) -> Boolean = { false },
 ) {
     val locale = LocalConfiguration.current.locales[0]
     val firstDay = WeekFields.of(locale).firstDayOfWeek
@@ -112,6 +114,7 @@ internal fun HabitCalendar(
                                 isToday = date == today,
                                 isFuture = date.isAfter(today),
                                 isScheduled = isScheduled(date),
+                                isSkipped = !date.isAfter(today) && isSkipped(date),
                                 onClick = { onDayClick(date) },
                             )
                         }
@@ -130,9 +133,12 @@ private fun DayCell(
     isToday: Boolean,
     isFuture: Boolean,
     isScheduled: Boolean,
+    /** Set aside: a dashed ring, unless it was done anyway. */
+    isSkipped: Boolean,
     onClick: () -> Unit,
 ) {
     val isDone = state == DayState.Done
+    val showSkipped = isSkipped && !isDone
     Box(
         modifier = Modifier
             .size(40.dp)
@@ -144,11 +150,17 @@ private fun DayCell(
                     DayState.None -> Color.Transparent
                 }
             )
-            .then(if (isToday && !isDone) Modifier.border(2.dp, GruvFg0, CircleShape) else Modifier)
+            .then(
+                when {
+                    showSkipped -> Modifier.dashedBorder(if (isToday) GruvFg0 else GruvFg3, radius = 20.dp)
+                    isToday && !isDone -> Modifier.border(2.dp, GruvFg0, CircleShape)
+                    else -> Modifier
+                }
+            )
             .clickable(enabled = !isFuture, role = Role.Button, onClick = onClick)
             .semantics {
                 contentDescription = if (isToday) "Today, $description" else description
-                stateDescription = when (state) {
+                stateDescription = if (showSkipped) "Skipped" else when (state) {
                     DayState.Done -> "Done"
                     DayState.Partial -> "Partly done"
                     DayState.None -> if (isScheduled) "Not done" else "Not scheduled"

@@ -7,12 +7,17 @@ import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -23,59 +28,61 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.productivity.data.habits.HabitStatus
+import com.example.productivity.data.habits.Schedule
 import com.example.productivity.ui.components.AppIcons
 import com.example.productivity.ui.components.AppSheet
 import com.example.productivity.ui.components.AppSnackbar
 import com.example.productivity.ui.components.EmptyMessage
 import com.example.productivity.ui.components.PrimaryButton
+import com.example.productivity.ui.components.RoundIconToggle
 import com.example.productivity.ui.components.SheetBody
 import com.example.productivity.ui.components.SquircleShape
+import com.example.productivity.ui.components.TitleField
 import com.example.productivity.ui.components.bottomRule
+import com.example.productivity.ui.components.dashedBorder
 import com.example.productivity.ui.components.dmMono
 import com.example.productivity.ui.components.dmSans
 import com.example.productivity.ui.theme.GruvBg0
 import com.example.productivity.ui.theme.GruvBg1
 import com.example.productivity.ui.theme.GruvBg2
 import com.example.productivity.ui.theme.GruvFg0
-import com.example.productivity.ui.theme.GruvYellow
 import com.example.productivity.ui.theme.GruvFg3
-import com.example.productivity.ui.components.TitleField
-import com.example.productivity.ui.components.RoundIconToggle
-import com.example.productivity.data.habits.Schedule
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.draw.alpha
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import com.example.productivity.ui.theme.GruvYellow
+import kotlinx.coroutines.launch
 
 /**
  * Habits due today: tick with the squircles, tap a habit to open it, long-press and drag to
@@ -86,6 +93,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 fun HabitTrackerScreen(vm: HabitViewModel, onOpenHabit: (Long) -> Unit) {
     val state by vm.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
     var creating by rememberSaveable { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val reorder = remember(listState) { Reorder(listState) }
@@ -122,13 +130,24 @@ fun HabitTrackerScreen(vm: HabitViewModel, onOpenHabit: (Long) -> Unit) {
                     val id = status.habit.id
                     val dragging = reorder.draggingId == id
                     val index = habits.indexOf(status)
-                    HabitRow(
-                        status = status,
-                        dragging = dragging,
-                        onTick = { checkpointId, done -> vm.setTick(checkpointId, state.today, done) },
-                        onOpen = { onOpenHabit(id) },
-                        onMoveUp = if (index > 0) ({ vm.reorder(habits.ids().moved(index, index - 1)) }) else null,
-                        onMoveDown = if (index < habits.lastIndex) ({ vm.reorder(habits.ids().moved(index, index + 1)) }) else null,
+                    val weekly = status.schedule is Schedule.PerWeek
+                    val skip = { skipped: Boolean ->
+                        vm.setSkip(id, skipped)
+                        if (skipped) {
+                            scope.launch {
+                                val result = snackbar.showSnackbar(
+                                    message = "Skipped “${status.habit.title}” ${if (weekly) "this week" else "today"}",
+                                    actionLabel = "Undo",
+                                    duration = SnackbarDuration.Short,
+                                )
+                                if (result == SnackbarResult.ActionPerformed) vm.setSkip(id, false)
+                            }
+                        }
+                    }
+                    SwipeToSkip(
+                        skipped = status.skipped,
+                        weekly = weekly,
+                        onSkip = skip,
                         modifier = Modifier
                             .then(
                                 if (dragging) {
@@ -136,19 +155,29 @@ fun HabitTrackerScreen(vm: HabitViewModel, onOpenHabit: (Long) -> Unit) {
                                 } else {
                                     Modifier.animateItem()
                                 }
-                            )
-                            .pointerInput(id) {
-                                detectDragGesturesAfterLongPress(
-                                    onDragStart = { reorder.start(id, currentIds) },
-                                    onDrag = { change, amount ->
-                                        change.consume()
-                                        reorder.drag(amount.y)
-                                    },
-                                    onDragEnd = { reorder.finish()?.let(vm::reorder) },
-                                    onDragCancel = { reorder.finish()?.let(vm::reorder) },
-                                )
-                            },
-                    )
+                            ),
+                    ) {
+                        HabitRow(
+                            status = status,
+                            dragging = dragging,
+                            onTick = { checkpointId, done -> vm.setTick(checkpointId, state.today, done) },
+                            onOpen = { onOpenHabit(id) },
+                            onMoveUp = if (index > 0) ({ vm.reorder(habits.ids().moved(index, index - 1)) }) else null,
+                            onMoveDown = if (index < habits.lastIndex) ({ vm.reorder(habits.ids().moved(index, index + 1)) }) else null,
+                            modifier = Modifier
+                                .pointerInput(id) {
+                                    detectDragGesturesAfterLongPress(
+                                        onDragStart = { reorder.start(id, currentIds) },
+                                        onDrag = { change, amount ->
+                                            change.consume()
+                                            reorder.drag(amount.y)
+                                        },
+                                        onDragEnd = { reorder.finish()?.let(vm::reorder) },
+                                        onDragCancel = { reorder.finish()?.let(vm::reorder) },
+                                    )
+                                },
+                        )
+                    }
                 }
                 item(key = "hidden") { HiddenHabitsLink(state.showHidden, state.hiddenCount, vm::toggleHidden) }
             }
@@ -391,6 +420,8 @@ private fun HabitSubtitle(status: HabitStatus) {
     }
     val notes = listOfNotNull(
         when {
+            status.skipped && schedule is Schedule.PerWeek -> "Skipped this week"
+            status.skipped -> "Skipped today"
             schedule is Schedule.PerWeek && (status.doneThisWeek ?: 0) >= schedule.times -> "Done this week"
             schedule is Schedule.PerWeek && schedule.times > 1 -> "${status.doneThisWeek ?: 0} of ${schedule.times} this week"
             schedule is Schedule.PerWeek -> "Due this week"
@@ -439,5 +470,50 @@ internal fun SquircleTick(checked: Boolean, size: Dp, modifier: Modifier = Modif
         ) {
             if (checked) Icon(AppIcons.Check, contentDescription = null, tint = GruvBg0, modifier = Modifier.size(size * 0.62f))
         }
+    }
+}
+
+/**
+ * Swipe left to skip today (or this week, for a weekly-style habit), or to unskip a habit already
+ * skipped. Also offered to screen readers as an action, since they can't swipe.
+ */
+@Composable
+private fun SwipeToSkip(
+    skipped: Boolean,
+    weekly: Boolean,
+    onSkip: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val label = when {
+        skipped -> "Unskip"
+        weekly -> "Skip this week"
+        else -> "Skip today"
+    }
+    val swipe = rememberSwipeToDismissBoxState(
+        confirmValueChange = {
+            if (it == SwipeToDismissBoxValue.EndToStart) onSkip(!skipped)
+            false // Slides back; a skipped habit then leaves the list by itself.
+        },
+    )
+    SwipeToDismissBox(
+        state = swipe,
+        enableDismissFromStartToEnd = false,
+        modifier = modifier.semantics {
+            customActions = listOf(CustomAccessibilityAction(label) { onSkip(!skipped); true })
+        },
+        backgroundContent = {
+            if (swipe.dismissDirection != SwipeToDismissBoxValue.EndToStart) return@SwipeToDismissBox
+            Row(
+                modifier = Modifier.fillMaxSize().clearAndSetSemantics {}.background(GruvBg2).padding(horizontal = 24.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+            ) {
+                Text(label, style = dmSans(16, FontWeight.Bold))
+                Box(Modifier.size(20.dp).dashedBorder(GruvFg0, radius = 10.dp))
+            }
+        },
+    ) {
+        Box(Modifier.background(GruvBg0)) { content() }
     }
 }

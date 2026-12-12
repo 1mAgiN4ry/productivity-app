@@ -57,6 +57,12 @@ class HabitViewModel(
         writes.launch { repo.setTick(checkpointId, date, done) }
     }
 
+    /** Sets today (or for a weekly-style habit, this week) aside, or stops doing so. */
+    fun setSkip(habitId: Long, skipped: Boolean) {
+        val today = state.value.today
+        writes.launch { repo.setSkip(habitId, today, skipped) }
+    }
+
     /**
      * [shownIds]: the habits on screen, in their new order. Hidden habits keep their slots
      * among them, so a habit that's not due today doesn't jump about.
