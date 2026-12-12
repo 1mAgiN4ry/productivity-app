@@ -6,6 +6,8 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.test.rule.GrantPermissionRule
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.filterToOne
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.isPopup
@@ -362,5 +364,28 @@ class TaskScreensTest {
         compose.onNodeWithText("Undo").performClick()
         compose.waitUntil(5_000) { runBlocking { repo.graph.first().group(group) } != null }
         compose.waitUntil(5_000) { runBlocking { repo.graph.first().tasksIn(group).size } == 1 }
+    }
+
+    @Test
+    fun aReminderTimeIsTypedIn24HourTimeAndMustBeValid() {
+        val id = runBlocking { repo.createTask("Renew passport", dueDate = java.time.LocalDate.now().plusDays(10)) }
+        showDetail(id)
+        compose.waitUntilAtLeastOneExists(hasText("Reminder"), timeoutMillis = 5_000)
+        compose.onNodeWithText("Reminder").performClick()
+
+        val hour = compose.onNodeWithContentDescription("Hour")
+        val save = compose.onNodeWithText("Save")
+        hour.performTextReplacement("25")
+        save.assertIsNotEnabled()
+        hour.performTextReplacement("") // Cleared: no longer quietly midnight.
+        save.assertIsNotEnabled()
+
+        hour.performTextReplacement("18")
+        compose.onNodeWithContentDescription("Minute").performTextReplacement("05")
+        save.assertIsEnabled()
+        save.performClick()
+        compose.waitUntil(5_000) {
+            runBlocking { repo.getTask(id)?.reminder?.time } == java.time.LocalTime.of(18, 5)
+        }
     }
 }
