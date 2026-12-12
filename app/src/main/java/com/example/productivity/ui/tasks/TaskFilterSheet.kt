@@ -32,6 +32,11 @@ import com.example.productivity.data.tasks.StateFilter
 import com.example.productivity.data.tasks.TaskFilter
 import com.example.productivity.ui.theme.GruvBg2
 import com.example.productivity.ui.theme.GruvFg3
+import com.example.productivity.ui.components.AppSheet
+import com.example.productivity.ui.components.PrimaryButton
+import com.example.productivity.ui.components.SegmentedControl
+import com.example.productivity.ui.components.ToggleChips
+import com.example.productivity.ui.components.dmSans
 
 /** Survives rotation as the same text the filter is saved as. */
 private val DraftSaver = Saver<TaskFilter, String>(save = { it.encode() }, restore = { TaskFilter.decode(it) })
@@ -48,7 +53,7 @@ internal fun FilterSheet(
     onDismiss: () -> Unit,
 ) {
     var draft by rememberSaveable(stateSaver = DraftSaver) { mutableStateOf(current) }
-    TaskSheet(onDismiss) {
+    AppSheet(onDismiss) {
         Column(Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 20.dp, top = 8.dp, bottom = 4.dp),

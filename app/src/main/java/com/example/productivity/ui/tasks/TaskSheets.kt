@@ -21,18 +21,15 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -66,7 +63,6 @@ import com.example.productivity.data.tasks.DependencyTarget
 import com.example.productivity.data.tasks.GroupEntity
 import com.example.productivity.data.tasks.Reminder
 import com.example.productivity.ui.theme.GruvBg0
-import com.example.productivity.ui.theme.GruvBg0Hard
 import com.example.productivity.ui.theme.GruvBg1
 import com.example.productivity.ui.theme.GruvBg2
 import com.example.productivity.ui.theme.GruvFg0
@@ -75,29 +71,19 @@ import com.example.productivity.ui.theme.GruvFg4
 import com.example.productivity.ui.theme.GruvRed
 import java.time.Instant
 import java.time.LocalDate
-import java.time.LocalTime
 import java.time.ZoneOffset
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun TaskSheet(onDismiss: () -> Unit, content: @Composable () -> Unit) {
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = GruvBg1,
-        contentColor = GruvFg0,
-        scrimColor = GruvBg0Hard.copy(alpha = 0.7f),
-        dragHandle = { BottomSheetDefaults.DragHandle(color = GruvFg4) },
-    ) {
-        content()
-    }
-}
+import com.example.productivity.ui.components.AppIcons
+import com.example.productivity.ui.components.AppSheet
+import com.example.productivity.ui.components.EmptyMessage
+import com.example.productivity.ui.components.ToggleChips
+import com.example.productivity.ui.components.bottomRule
+import com.example.productivity.ui.components.dmMono
+import com.example.productivity.ui.components.dmSans
 
 /** The group picker for a task: "No group" plus every group. */
 @Composable
 internal fun GroupPickerSheet(groups: List<GroupEntity>, selectedId: Long?, onPick: (Long?) -> Unit, onDismiss: () -> Unit) {
-    TaskSheet(onDismiss) {
+    AppSheet(onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -126,7 +112,7 @@ internal fun GroupPickerSheet(groups: List<GroupEntity>, selectedId: Long?, onPi
                         modifier = Modifier.weight(1f),
                     )
                     if (id == selectedId) {
-                        Icon(TaskIcons.Check, contentDescription = "Selected", modifier = Modifier.size(20.dp))
+                        Icon(AppIcons.Check, contentDescription = "Selected", modifier = Modifier.size(20.dp))
                     }
                 }
             }
@@ -139,14 +125,14 @@ internal fun GroupPickerSheet(groups: List<GroupEntity>, selectedId: Long?, onPi
 internal fun DependencyIcon(target: DependencyTarget) {
     when (target) {
         is DependencyTarget.OnTask -> Box(Modifier.size(20.dp).border(2.dp, GruvFg0, CircleShape))
-        is DependencyTarget.OnGroup -> Icon(TaskIcons.Layers, contentDescription = null, modifier = Modifier.size(20.dp))
+        is DependencyTarget.OnGroup -> Icon(AppIcons.Layers, contentDescription = null, modifier = Modifier.size(20.dp))
     }
 }
 
 /** Picks something for a task to depend on. [options] already leave out anything that would loop. */
 @Composable
 internal fun DependencyPickerSheet(options: List<DependencyItem>, onPick: (DependencyTarget) -> Unit, onDismiss: () -> Unit) {
-    TaskSheet(onDismiss) {
+    AppSheet(onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -480,8 +466,8 @@ internal fun TaskDatePicker(
 
 // The picker works in UTC-midnight milliseconds.
 private fun LocalDate.toUtcMillis(): Long = atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+
 private fun Long.toDate(): LocalDate = Instant.ofEpochMilli(this).atZone(ZoneOffset.UTC).toLocalDate()
 
 internal fun inRange(date: LocalDate, min: LocalDate?, max: LocalDate?): Boolean =
     (min == null || !date.isBefore(min)) && (max == null || !date.isAfter(max))
-

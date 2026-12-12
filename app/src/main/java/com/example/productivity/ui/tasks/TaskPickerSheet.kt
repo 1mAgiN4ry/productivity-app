@@ -27,6 +27,11 @@ import com.example.productivity.ui.theme.GruvBg2
 import com.example.productivity.ui.theme.GruvFg3
 import com.example.productivity.ui.theme.GruvboxTheme
 import java.time.LocalDate
+import com.example.productivity.ui.components.AppIcons
+import com.example.productivity.ui.components.AppSheet
+import com.example.productivity.ui.components.EmptyMessage
+import com.example.productivity.ui.components.bottomRule
+import com.example.productivity.ui.components.dmSans
 
 /** A task offered by [TaskPickerSheet], e.g. "Write the essay" / "Uni · Today". */
 data class TaskChoice(val id: Long, val title: String, val detail: String?)
@@ -51,7 +56,7 @@ fun TaskPickerSheet(
     onDismiss: () -> Unit,
 ) {
     GruvboxTheme {
-        TaskSheet(onDismiss) {
+        AppSheet(onDismiss) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -88,7 +93,7 @@ fun TaskPickerSheet(
                             }
                         }
                         if (choice.id == selectedId) {
-                            Icon(TaskIcons.Check, contentDescription = "Selected", modifier = Modifier.size(20.dp))
+                            Icon(AppIcons.Check, contentDescription = "Selected", modifier = Modifier.size(20.dp))
                         }
                     }
                 }

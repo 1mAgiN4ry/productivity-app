@@ -40,6 +40,17 @@ import com.example.productivity.data.tasks.TaskStatus
 import java.time.LocalDate
 import com.example.productivity.ui.theme.GruvBg0
 import com.example.productivity.ui.theme.GruvFg3
+import com.example.productivity.ui.components.AppIcons
+import com.example.productivity.ui.components.AppMenu
+import com.example.productivity.ui.components.AppSnackbar
+import com.example.productivity.ui.components.EmptyMessage
+import com.example.productivity.ui.components.InfoNote
+import com.example.productivity.ui.components.PillButton
+import com.example.productivity.ui.components.PlainIconButton
+import com.example.productivity.ui.components.PrimaryButton
+import com.example.productivity.ui.components.RoundIconToggle
+import com.example.productivity.ui.components.dmMono
+import com.example.productivity.ui.components.dmSans
 
 /** Opens whatever is blocking a task: the first blocker, task or group. */
 private fun openBlocker(status: TaskStatus, onOpenTask: (Long) -> Unit, onOpenGroup: (Long) -> Unit) {
@@ -131,13 +142,13 @@ fun AllTasksScreen(
                 Text("Tasks", style = dmSans(28, FontWeight.Bold), modifier = Modifier.weight(1f))
                 PillButton(
                     text = "Filter",
-                    icon = TaskIcons.Filter,
+                    icon = AppIcons.Filter,
                     active = state.filter.isCustomised,
                     activeDescription = "Filter on",
                     onClick = { filtering = true },
                 )
                 RoundIconToggle(
-                    icon = TaskIcons.Eye,
+                    icon = AppIcons.Eye,
                     description = "Show blocked and upcoming tasks",
                     pressed = state.showHidden,
                     onClick = vm::toggleHidden,
@@ -165,12 +176,12 @@ fun AllTasksScreen(
 
             PrimaryButton(
                 text = "New",
-                icon = TaskIcons.Plus,
+                icon = AppIcons.Plus,
                 onClick = { creating = true },
                 modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 16.dp),
             )
         }
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 84.dp)) { TaskSnackbar(it) }
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 84.dp)) { AppSnackbar(it) }
     }
 
     if (filtering) {
@@ -223,7 +234,7 @@ fun GroupScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                PlainIconButton(TaskIcons.ChevronLeft, "Back to all tasks", onBack)
+                PlainIconButton(AppIcons.ChevronLeft, "Back to all tasks", onBack)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         text = group?.group?.title.orEmpty(),
@@ -236,14 +247,14 @@ fun GroupScreen(
                     }
                 }
                 RoundIconToggle(
-                    icon = TaskIcons.Eye,
+                    icon = AppIcons.Eye,
                     description = "Show blocked and upcoming tasks",
                     pressed = state.showHidden,
                     onClick = vm::toggleHidden,
                 )
                 Box {
-                    PlainIconButton(TaskIcons.More, "Group options", { menuOpen = true })
-                    TaskMenu(
+                    PlainIconButton(AppIcons.More, "Group options", { menuOpen = true })
+                    AppMenu(
                         expanded = menuOpen,
                         onDismiss = { menuOpen = false },
                         items = listOf(
@@ -285,12 +296,12 @@ fun GroupScreen(
 
             PrimaryButton(
                 text = "Add task",
-                icon = TaskIcons.Plus,
+                icon = AppIcons.Plus,
                 onClick = { creating = true },
                 modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 16.dp),
             )
         }
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 84.dp)) { TaskSnackbar(it) }
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 84.dp)) { AppSnackbar(it) }
     }
 
     if (creating && group != null) {
@@ -323,7 +334,7 @@ private fun FinishedHeader(finished: List<TaskStatus>, expanded: Boolean, onTogg
     ) {
         Text("$label · ${finished.size}", style = dmSans(14, FontWeight.Bold, GruvFg3), modifier = Modifier.weight(1f))
         Icon(
-            imageVector = if (expanded) TaskIcons.ChevronDown else TaskIcons.ChevronRight,
+            imageVector = if (expanded) AppIcons.ChevronDown else AppIcons.ChevronRight,
             contentDescription = null,
             tint = GruvFg3,
             modifier = Modifier.size(18.dp),

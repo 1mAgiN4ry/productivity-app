@@ -38,8 +38,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.productivity.navigation.Screen
-import com.example.productivity.ui.screens.HabitTrackerScreen
-import com.example.productivity.ui.screens.HabitViewModel
+import com.example.productivity.ui.habits.HabitTrackerScreen
+import com.example.productivity.ui.habits.HabitViewModel
 import com.example.productivity.ui.screens.PomodoroViewModel
 import com.example.productivity.ui.screens.PomodoroScreen
 import com.example.productivity.ui.screens.SettingsScreen

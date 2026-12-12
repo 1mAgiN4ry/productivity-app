@@ -1,4 +1,4 @@
-package com.example.productivity.ui.tasks
+package com.example.productivity.ui.components
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -8,8 +8,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.unit.dp
 
-/** Stroke icons traced from the Task List mockup's SVGs (24x24 viewBox). */
-object TaskIcons {
+/** Stroke icons traced from the Task List mockup's SVGs, used app-wide (24x24 viewBox). */
+object AppIcons {
     val Eye = strokeIcon(
         "Eye", 2f,
         "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z",

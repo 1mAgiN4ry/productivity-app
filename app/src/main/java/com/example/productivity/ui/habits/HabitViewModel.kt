@@ -1,4 +1,4 @@
-package com.example.productivity.ui.screens
+package com.example.productivity.ui.habits
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope

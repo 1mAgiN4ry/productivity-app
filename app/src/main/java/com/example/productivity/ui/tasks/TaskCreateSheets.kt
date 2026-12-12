@@ -1,36 +1,31 @@
 package com.example.productivity.ui.tasks
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.example.productivity.data.tasks.GroupEntity
 import com.example.productivity.ui.theme.GruvFg0
 import com.example.productivity.ui.theme.GruvFg3
-import com.example.productivity.ui.theme.GruvFg4
 import com.example.productivity.ui.theme.GruvYellow
 import java.time.LocalDate
+import com.example.productivity.ui.components.AddValue
+import com.example.productivity.ui.components.AppSheet
+import com.example.productivity.ui.components.DropdownField
+import com.example.productivity.ui.components.PrimaryButton
+import com.example.productivity.ui.components.PropertyRow
+import com.example.productivity.ui.components.SegmentedControl
+import com.example.productivity.ui.components.SheetBody
+import com.example.productivity.ui.components.TickRow
+import com.example.productivity.ui.components.TitleField
+import com.example.productivity.ui.components.TitleForm
+import com.example.productivity.ui.components.dmMono
+import com.example.productivity.ui.components.dmSans
 
 private enum class NewKind(val label: String) { Task("Task"), Group("Group") }
 
@@ -48,7 +43,7 @@ internal fun NewSheet(
     onDismiss: () -> Unit,
 ) {
     var kind by rememberSaveable { mutableStateOf(NewKind.Task) }
-    TaskSheet(onDismiss) {
+    AppSheet(onDismiss) {
         SheetBody {
             Text("New", style = dmSans(22, FontWeight.Bold))
             SegmentedControl(NewKind.entries, kind, NewKind::label, { kind = it }, height = 38.dp)
@@ -77,7 +72,7 @@ internal fun AddToGroupSheet(
     onDismiss: () -> Unit,
 ) {
     var mode by rememberSaveable { mutableStateOf(AddMode.New) }
-    TaskSheet(onDismiss) {
+    AppSheet(onDismiss) {
         SheetBody {
             Text("Add to $groupTitle", style = dmSans(22, FontWeight.Bold))
             SegmentedControl(AddMode.entries, mode, AddMode::label, { mode = it }, height = 38.dp)
@@ -92,20 +87,6 @@ internal fun AddToGroupSheet(
                 }
             }
         }
-    }
-}
-
-@Composable
-internal fun SheetBody(content: @Composable () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .imePadding()
-            .verticalScroll(rememberScrollState())
-            .padding(start = 24.dp, end = 24.dp, bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
-    ) {
-        content()
     }
 }
 
@@ -150,32 +131,6 @@ private fun TaskForm(
         DateField.Due -> TaskDatePicker("Due date", due, { due = it }, { picking = null }, minDate = start)
         null -> Unit
     }
-}
-
-/** Just a title and a button, e.g. for a new group. */
-@Composable
-internal fun TitleForm(placeholder: String, buttonLabel: String, onCreate: (String) -> Unit) {
-    var title by rememberSaveable { mutableStateOf("") }
-    val create = { if (title.isNotBlank()) onCreate(title) }
-    TitleField(title, { title = it }, placeholder, onDone = create)
-    PrimaryButton(buttonLabel, onClick = create, enabled = title.isNotBlank())
-}
-
-@Composable
-private fun TitleField(value: String, onChange: (String) -> Unit, placeholder: String, onDone: () -> Unit) {
-    val focus = remember { FocusRequester() }
-    OutlinedTextField(
-        value = value,
-        onValueChange = onChange,
-        placeholder = { Text(placeholder, color = GruvFg4) },
-        singleLine = true,
-        textStyle = dmSans(16, FontWeight.Medium),
-        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
-        keyboardActions = KeyboardActions(onDone = { onDone() }),
-        modifier = Modifier.fillMaxWidth().focusRequester(focus),
-    )
-    // After the field above is in place, so the request can't come too early.
-    LaunchedEffect(Unit) { focus.requestFocus() }
 }
 
 @Composable

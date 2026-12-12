@@ -1,4 +1,4 @@
-package com.example.productivity.ui.screens
+package com.example.productivity.ui.habits
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -42,21 +42,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.productivity.data.habits.HabitStatus
-import com.example.productivity.ui.tasks.EmptyMessage
-import com.example.productivity.ui.tasks.PrimaryButton
-import com.example.productivity.ui.tasks.SheetBody
-import com.example.productivity.ui.tasks.TaskIcons
-import com.example.productivity.ui.tasks.TaskMenu
-import com.example.productivity.ui.tasks.TaskSheet
-import com.example.productivity.ui.tasks.TaskSnackbar
-import com.example.productivity.ui.tasks.TitleForm
-import com.example.productivity.ui.tasks.bottomRule
-import com.example.productivity.ui.tasks.dmMono
-import com.example.productivity.ui.tasks.dmSans
 import com.example.productivity.ui.theme.GruvBg0
 import com.example.productivity.ui.theme.GruvBg2
 import com.example.productivity.ui.theme.GruvFg0
 import com.example.productivity.ui.theme.GruvYellow
+import com.example.productivity.ui.components.AppIcons
+import com.example.productivity.ui.components.AppMenu
+import com.example.productivity.ui.components.AppSheet
+import com.example.productivity.ui.components.AppSnackbar
+import com.example.productivity.ui.components.EmptyMessage
+import com.example.productivity.ui.components.PrimaryButton
+import com.example.productivity.ui.components.SheetBody
+import com.example.productivity.ui.components.TitleForm
+import com.example.productivity.ui.components.bottomRule
+import com.example.productivity.ui.components.dmMono
+import com.example.productivity.ui.components.dmSans
 
 /** Daily habits: tap to tick today, long-press to delete. Styled like the task list. */
 @Composable
@@ -97,16 +97,16 @@ fun HabitTrackerScreen(vm: HabitViewModel) {
             }
             PrimaryButton(
                 text = "New",
-                icon = TaskIcons.Plus,
+                icon = AppIcons.Plus,
                 onClick = { creating = true },
                 modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 16.dp),
             )
         }
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 84.dp)) { TaskSnackbar(it) }
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 84.dp)) { AppSnackbar(it) }
     }
 
     if (creating) {
-        TaskSheet(onDismiss = { creating = false }) {
+        AppSheet(onDismiss = { creating = false }) {
             SheetBody {
                 Text("New habit", style = dmSans(22, FontWeight.Bold))
                 TitleForm("e.g. Stretch for 10 minutes", "Create habit") {
@@ -153,7 +153,7 @@ private fun HabitRow(status: HabitStatus, onToggle: () -> Unit, onDelete: () -> 
                     .border(2.dp, GruvFg0, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
-                if (done) Icon(TaskIcons.Check, contentDescription = null, tint = GruvBg0, modifier = Modifier.size(15.dp))
+                if (done) Icon(AppIcons.Check, contentDescription = null, tint = GruvBg0, modifier = Modifier.size(15.dp))
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(status.habit.title, style = dmSans(16, FontWeight.Medium, lineHeight = 22))
@@ -162,6 +162,6 @@ private fun HabitRow(status: HabitStatus, onToggle: () -> Unit, onDelete: () -> 
                 }
             }
         }
-        TaskMenu(menuOpen, onDismiss = { menuOpen = false }, items = listOf("Delete" to onDelete))
+        AppMenu(menuOpen, onDismiss = { menuOpen = false }, items = listOf("Delete" to onDelete))
     }
 }

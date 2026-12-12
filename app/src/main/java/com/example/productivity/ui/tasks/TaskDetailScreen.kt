@@ -1,27 +1,22 @@
 package com.example.productivity.ui.tasks
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -36,20 +31,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.productivity.data.tasks.Blocker
 import com.example.productivity.data.tasks.DependencyTarget
 import com.example.productivity.data.tasks.TaskState
@@ -62,6 +52,18 @@ import com.example.productivity.ui.theme.GruvFg4
 import com.example.productivity.ui.theme.GruvRed
 import com.example.productivity.ui.theme.GruvYellow
 import kotlinx.coroutines.launch
+import com.example.productivity.ui.components.AddValue
+import com.example.productivity.ui.components.AppIcons
+import com.example.productivity.ui.components.AppSnackbar
+import com.example.productivity.ui.components.EditableTitle
+import com.example.productivity.ui.components.PlainIconButton
+import com.example.productivity.ui.components.PropertyRow
+import com.example.productivity.ui.components.SectionLabel
+import com.example.productivity.ui.components.SegmentedControl
+import com.example.productivity.ui.components.bottomRule
+import com.example.productivity.ui.components.dashedBorder
+import com.example.productivity.ui.components.dmMono
+import com.example.productivity.ui.components.dmSans
 
 private enum class DetailDialog { Waiting, Group, StartDate, DueDate, Reminder, Dependency }
 
@@ -96,7 +98,7 @@ fun TaskDetailScreen(
                 modifier = Modifier.fillMaxWidth().height(64.dp).padding(start = 14.dp, end = 14.dp, top = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                PlainIconButton(TaskIcons.ChevronLeft, "Back to tasks", onBack)
+                PlainIconButton(AppIcons.ChevronLeft, "Back to tasks", onBack)
                 Spacer(Modifier.weight(1f))
                 if (task.state.isActive) StartPomodoroButton { onStartPomodoro(task.id) }
             }
@@ -109,7 +111,7 @@ fun TaskDetailScreen(
                 verticalArrangement = Arrangement.spacedBy(24.dp),
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    TitleField(initial = task.title, taskId = task.id, onChange = vm::rename)
+                    EditableTitle(initial = task.title, key = task.id, description = "Task title", onChange = vm::rename)
                     state.groupTitle?.let { Text(it, style = dmSans(14, color = GruvFg3)) }
                 }
 
@@ -189,7 +191,7 @@ fun TaskDetailScreen(
                 }
             }
         }
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp)) { TaskSnackbar(it) }
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp)) { AppSnackbar(it) }
     }
 
     when (dialog) {
@@ -222,29 +224,6 @@ fun TaskDetailScreen(
     }
 }
 
-/** Editable in place; saves as you type. Local state so saved values don't fight the cursor. */
-@Composable
-private fun TitleField(initial: String, taskId: Long, onChange: (String) -> Unit) {
-    var text by rememberSaveable(taskId) { mutableStateOf(initial) }
-    val focus = LocalFocusManager.current
-    BasicTextField(
-        value = text,
-        onValueChange = {
-            text = it
-            onChange(it)
-        },
-        textStyle = dmSans(24, FontWeight.Bold, GruvFg0),
-        cursorBrush = SolidColor(GruvFg0),
-        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
-        keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
-        modifier = Modifier
-            .fillMaxWidth()
-            .semantics { contentDescription = "Task title" }
-            .bottomRule(GruvFg0, thickness = 2.dp)
-            .padding(bottom = 8.dp),
-    )
-}
-
 @Composable
 private fun BlockedBanner(blockers: List<Blocker>) {
     val names = blockers.map(TaskFormat::blockerName)
@@ -270,14 +249,9 @@ private fun BlockedBanner(blockers: List<Blocker>) {
             .padding(horizontal = 14.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Icon(TaskIcons.Lock, contentDescription = null, tint = GruvFg3, modifier = Modifier.padding(top = 1.dp).size(18.dp))
+        Icon(AppIcons.Lock, contentDescription = null, tint = GruvFg3, modifier = Modifier.padding(top = 1.dp).size(18.dp))
         Text(text, style = dmSans(14, color = GruvFg3, lineHeight = 20))
     }
-}
-
-@Composable
-private fun SectionLabel(text: String) {
-    Text(text, style = dmSans(13, FontWeight.Bold, GruvFg3))
 }
 
 @Composable
@@ -296,7 +270,7 @@ private fun DependencyRow(dep: DependencyItem, onClick: () -> Unit, onRemove: ()
             Text(dep.title, style = dmSans(16, FontWeight.Medium))
             Text(dep.detail, style = dmSans(12, color = GruvFg3))
         }
-        PlainIconButton(TaskIcons.Close, "Stop depending on “${dep.title}”", onRemove, iconSize = 18.dp)
+        PlainIconButton(AppIcons.Close, "Stop depending on “${dep.title}”", onRemove, iconSize = 18.dp)
     }
 }
 
@@ -312,7 +286,7 @@ private fun AddDependencyRow(hint: Boolean, onClick: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(TaskIcons.PlusThin, contentDescription = null, modifier = Modifier.size(14.dp))
+            Icon(AppIcons.PlusThin, contentDescription = null, modifier = Modifier.size(14.dp))
             Spacer(Modifier.width(6.dp))
             Text("Add a task or group", style = dmSans(16, FontWeight.Medium))
         }
@@ -338,7 +312,7 @@ private fun StartPomodoroButton(onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Icon(TaskIcons.Play, contentDescription = null, tint = GruvBg0, modifier = Modifier.size(16.dp))
+        Icon(AppIcons.Play, contentDescription = null, tint = GruvBg0, modifier = Modifier.size(16.dp))
         Text("Start pomodoro", style = dmSans(15, FontWeight.Bold, GruvBg0))
     }
 }
