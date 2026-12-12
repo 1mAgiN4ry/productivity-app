@@ -44,6 +44,7 @@ class TaskFormatTest {
         assertEquals("Due day · 09:00", TaskFormat.reminder(Reminder(0, LocalTime.of(9, 0))))
         assertEquals("1 day before · 18:30", TaskFormat.reminder(Reminder(1, LocalTime.of(18, 30))))
         assertEquals("3 days before · 07:05", TaskFormat.reminder(Reminder(3, LocalTime.of(7, 5))))
+        assertEquals("1 week before · 09:00", TaskFormat.reminder(Reminder(7, LocalTime.of(9, 0))))
     }
 
     @Test

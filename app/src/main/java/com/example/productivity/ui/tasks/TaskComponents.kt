@@ -127,6 +127,7 @@ internal fun Modifier.dashedBorder(color: Color, width: Dp = 2.dp, radius: Dp = 
  * [groupName] is shown in the flat lists, where tasks from different groups sit together.
  * [onStart] adds the ▶ button that starts a pomodoro on the task (open and waiting tasks only).
  */
+@OptIn(ExperimentalLayoutApi::class) // FlowRow, stable from Compose 1.8
 @Composable
 internal fun TaskRow(
     status: TaskStatus,
@@ -164,10 +165,11 @@ internal fun TaskRow(
                 },
             )
             val waiting = task.waitingNote?.takeIf { task.state == TaskState.Waiting }
-            if (task.dueDate != null || waiting != null || groupName != null || task.state == TaskState.Dropped) {
-                Row(
+            val checkBack = task.checkBackDate?.takeIf { task.state == TaskState.Waiting }
+            if (task.dueDate != null || waiting != null || checkBack != null || groupName != null || task.state == TaskState.Dropped) {
+                FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     if (task.state == TaskState.Dropped) Text("Dropped", style = dmSans(13, color = GruvFg4))
                     task.dueDate?.let {
@@ -190,6 +192,14 @@ internal fun TaskRow(
                             modifier = Modifier
                                 .border(1.dp, GruvFg3, RoundedCornerShape(10.dp))
                                 .padding(horizontal = 8.dp, vertical = 1.dp),
+                        )
+                    }
+                    checkBack?.let {
+                        // Highlighted once it's time to check back.
+                        val due = !it.isAfter(today)
+                        Text(
+                            text = "Check back ${TaskFormat.date(it, today)}",
+                            style = dmSans(13, if (due) FontWeight.Bold else FontWeight.Normal, if (due) GruvYellow else GruvFg3),
                         )
                     }
                 }
@@ -375,7 +385,14 @@ internal fun PillButton(text: String, icon: ImageVector, active: Boolean, active
 /** Multi-select pills (the filter sheet's State and Dates). They wrap onto more lines as needed. */
 @OptIn(ExperimentalLayoutApi::class) // FlowRow, stable from Compose 1.8
 @Composable
-internal fun <T> ToggleChips(options: List<T>, selected: Set<T>, label: (T) -> String, onToggle: (T) -> Unit) {
+internal fun <T> ToggleChips(
+    options: List<T>,
+    selected: Set<T>,
+    label: (T) -> String,
+    /** [Role.RadioButton] when only one can be on. */
+    role: Role = Role.Checkbox,
+    onToggle: (T) -> Unit,
+) {
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -388,7 +405,7 @@ internal fun <T> ToggleChips(options: List<T>, selected: Set<T>, label: (T) -> S
                     .clip(RoundedCornerShape(18.dp))
                     .background(if (on) GruvFg0 else Color.Transparent)
                     .border(2.dp, GruvFg0, RoundedCornerShape(18.dp))
-                    .toggleable(value = on, role = Role.Checkbox, onValueChange = { onToggle(option) })
+                    .toggleable(value = on, role = role, onValueChange = { onToggle(option) })
                     .padding(start = if (on) 10.dp else 14.dp, end = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),

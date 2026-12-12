@@ -3,6 +3,7 @@ package com.example.productivity
 import android.app.Application
 import android.content.Context
 import android.content.pm.ApplicationInfo
+import com.example.productivity.alerts.TaskNotifier
 import com.example.productivity.data.AppDatabase
 import com.example.productivity.data.dateChanges
 import com.example.productivity.data.tasks.SampleData
@@ -30,12 +31,14 @@ class AppContainer(context: Context) {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     val database: AppDatabase = AppDatabase.create(context)
-    val taskRepository = TaskRepository(
-        database,
-        dateChanges = context.dateChanges().shareIn(appScope, SharingStarted.WhileSubscribed()),
-    )
+    /** Date, time and time zone change broadcasts, shared by everything that needs them. */
+    private val dateChanges = context.dateChanges().shareIn(appScope, SharingStarted.WhileSubscribed())
+
+    val taskRepository = TaskRepository(database, dateChanges = dateChanges)
     val taskUndo = TaskUndo()
     val taskFilter = TaskFilterStore(context.getSharedPreferences("tasks", Context.MODE_PRIVATE))
+
+    val taskNotifier = TaskNotifier(context, taskRepository, dateChanges, appScope)
 
     /** App-wide, not screen-scoped, so a session keeps running in the background. */
     val pomodoroTimer = PomodoroTimer(
@@ -54,7 +57,9 @@ class ProductivityApp : Application() {
     override fun onCreate() {
         super.onCreate()
         TimerNotifications.createChannels(this)
+        TaskNotifier.createChannel(this)
         container = AppContainer(this)
+        container.taskNotifier.start()
         if ((applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
             loadSampleDataOnce()
         }

@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import com.example.productivity.data.tasks.Blocker
 import com.example.productivity.data.tasks.DependencyTarget
 import com.example.productivity.data.tasks.TaskState
+import com.example.productivity.ui.rememberNotificationPermissionRequest
 import com.example.productivity.ui.theme.GruvBg0
 import com.example.productivity.ui.theme.GruvBg2
 import com.example.productivity.ui.theme.GruvFg0
@@ -62,7 +63,7 @@ import com.example.productivity.ui.theme.GruvRed
 import com.example.productivity.ui.theme.GruvYellow
 import kotlinx.coroutines.launch
 
-private enum class DetailDialog { Waiting, Group, StartDate, DueDate, Dependency }
+private enum class DetailDialog { Waiting, Group, StartDate, DueDate, Reminder, Dependency }
 
 @Composable
 fun TaskDetailScreen(
@@ -76,6 +77,7 @@ fun TaskDetailScreen(
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var dialog by rememberSaveable { mutableStateOf<DetailDialog?>(null) }
+    val askForNotifications = rememberNotificationPermissionRequest()
     LaunchedEffect(vm) { vm.messages.collect { snackbar.showSnackbar(it) } }
 
     val status = state.status
@@ -142,9 +144,14 @@ fun TaskDetailScreen(
                     PropertyRow("Due date", onClick = { dialog = DetailDialog.DueDate }) {
                         task.dueDate?.let { Text(TaskFormat.date(it, today), style = dmMono(15, GruvYellow)) } ?: AddValue()
                     }
-                    // Read-only until reminders are built.
-                    PropertyRow("Reminder", onClick = null) {
-                        Text(task.reminder?.let(TaskFormat::reminder) ?: "None", style = dmMono(15, GruvFg3))
+                    // Counted back from the due date, so it needs one.
+                    PropertyRow("Reminder", onClick = if (task.dueDate != null) ({ dialog = DetailDialog.Reminder }) else null) {
+                        val reminder = task.reminder
+                        when {
+                            task.dueDate == null -> Text("Needs a due date", style = dmSans(15, color = GruvFg4))
+                            reminder != null -> Text(TaskFormat.reminder(reminder), style = dmMono(15, GruvFg0))
+                            else -> AddValue()
+                        }
                     }
                 }
 
@@ -190,7 +197,18 @@ fun TaskDetailScreen(
             initialNote = task.waitingNote.orEmpty(),
             initialCheckBack = task.checkBackDate,
             today = today,
-            onSave = vm::setWaiting,
+            onSave = { note, checkBack ->
+                if (checkBack != null) askForNotifications()
+                vm.setWaiting(note, checkBack)
+            },
+            onDismiss = { dialog = null },
+        )
+        DetailDialog.Reminder -> ReminderDialog(
+            initial = task.reminder,
+            onSave = { reminder ->
+                if (reminder != null) askForNotifications()
+                vm.setReminder(reminder)
+            },
             onDismiss = { dialog = null },
         )
         DetailDialog.Group -> GroupPickerSheet(state.groups, task.groupId, vm::moveToGroup) { dialog = null }

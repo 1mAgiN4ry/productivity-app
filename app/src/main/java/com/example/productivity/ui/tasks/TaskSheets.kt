@@ -29,21 +29,27 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimeInput
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import android.text.format.DateFormat
 import com.example.productivity.data.tasks.GroupEntity
+import com.example.productivity.data.tasks.Reminder
 import com.example.productivity.ui.theme.GruvBg0Hard
 import com.example.productivity.ui.theme.GruvBg1
 import com.example.productivity.ui.theme.GruvBg2
@@ -52,6 +58,7 @@ import com.example.productivity.ui.theme.GruvFg3
 import com.example.productivity.ui.theme.GruvFg4
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneOffset
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -157,6 +164,52 @@ internal fun DependencyPickerSheet(options: List<DependencyItem>, onPick: (Depen
             }
         }
     }
+}
+
+/** How far ahead a reminder can be: the chips in [ReminderDialog]. */
+private val REMINDER_DAYS = listOf(0, 1, 2, 7)
+
+/** A reminder relative to the due date: which day, and a time. Starts at the due day, 09:00. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ReminderDialog(initial: Reminder?, onSave: (Reminder?) -> Unit, onDismiss: () -> Unit) {
+    var days by rememberSaveable { mutableIntStateOf(initial?.daysBeforeDue ?: 0) }
+    val time = rememberTimePickerState(
+        initialHour = initial?.time?.hour ?: 9,
+        initialMinute = initial?.time?.minute ?: 0,
+        is24Hour = DateFormat.is24HourFormat(LocalContext.current),
+    )
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Reminder") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                ToggleChips(
+                    options = REMINDER_DAYS,
+                    selected = setOf(days),
+                    label = TaskFormat::reminderDays,
+                    onToggle = { days = it },
+                    role = Role.RadioButton,
+                )
+                TimeInput(state = time)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                onSave(Reminder(days, LocalTime.of(time.hour, time.minute)))
+                onDismiss()
+            }) { Text("Save") }
+        },
+        dismissButton = {
+            Row {
+                if (initial != null) {
+                    TextButton(onClick = { onSave(null); onDismiss() }) { Text("Remove") }
+                }
+                TextButton(onClick = onDismiss) { Text("Cancel") }
+            }
+        },
+        containerColor = GruvBg1,
+    )
 }
 
 /** A dialog with one text field, e.g. renaming a group. */

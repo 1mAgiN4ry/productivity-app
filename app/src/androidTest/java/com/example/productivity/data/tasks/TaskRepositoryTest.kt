@@ -204,4 +204,18 @@ class TaskRepositoryTest {
         assertEquals(2, appBuild.doneCount)
         assertNotNull(repo.observeTasks(TaskFilter(groupId = appBuild.group.id, showHidden = true)).first())
     }
+
+    @Test
+    fun removingTheDueDateRemovesTheReminder() = runBlocking<Unit> {
+        val id = repo.createTask("Renew passport", dueDate = today.plusDays(10))
+        repo.setReminder(id, Reminder(daysBeforeDue = 7, time = LocalTime.of(9, 0)))
+        assertEquals(Reminder(7, LocalTime.of(9, 0)), repo.getTask(id)?.reminder)
+
+        repo.editTask(id) { it.copy(dueDate = null) }
+        assertNull(repo.getTask(id)?.reminder)
+
+        // And none can be set without one.
+        repo.setReminder(id, Reminder(0, LocalTime.of(9, 0)))
+        assertNull(repo.getTask(id)?.reminder)
+    }
 }

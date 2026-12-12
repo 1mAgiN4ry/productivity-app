@@ -6,6 +6,7 @@ import com.example.productivity.data.tasks.CircularDependencyException
 import com.example.productivity.data.tasks.DependencyTarget
 import com.example.productivity.data.tasks.GroupEntity
 import com.example.productivity.data.tasks.InvalidDatesException
+import com.example.productivity.data.tasks.Reminder
 import com.example.productivity.data.tasks.TaskEntity
 import com.example.productivity.data.tasks.TaskRepository
 import com.example.productivity.data.tasks.TaskState
@@ -126,6 +127,10 @@ class TaskDetailViewModel(
                 _messages.send("${e.message}.")
             }
         }
+    }
+
+    fun setReminder(reminder: Reminder?) {
+        writes.launch { repo.setReminder(taskId, reminder) }
     }
 
     fun addDependency(target: DependencyTarget) {

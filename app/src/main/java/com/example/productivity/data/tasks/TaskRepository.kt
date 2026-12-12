@@ -62,6 +62,9 @@ class TaskRepository(
 
     suspend fun getTask(id: Long): TaskEntity? = dao.getTask(id)
 
+    /** Every task, read once (e.g. by an alarm, with no screen observing). */
+    suspend fun allTasks(): List<TaskEntity> = dao.getTasks()
+
     // Tasks
 
     suspend fun createTask(
@@ -104,6 +107,9 @@ class TaskRepository(
     }
 
     suspend fun updateTask(task: TaskEntity) = editTask(task.id) { task }
+
+    /** A reminder is relative to the due date, so one is ignored on a task without a due date. */
+    suspend fun setReminder(taskId: Long, reminder: Reminder?) = editTask(taskId) { it.copy(reminder = reminder) }
 
     suspend fun setState(
         taskId: Long,
@@ -206,10 +212,12 @@ class TaskRepository(
             old.state.isActive -> now() // just finished
             else -> old.completedAt     // already finished (e.g. done -> dropped)
         }
+        // A reminder counts back from the due date; without one it has nothing to count from.
+        val reminder = new.reminder?.takeIf { new.dueDate != null }
         return if (new.state == TaskState.Waiting) {
-            new.copy(completedAt = completedAt)
+            new.copy(completedAt = completedAt, reminder = reminder)
         } else {
-            new.copy(completedAt = completedAt, waitingNote = null, checkBackDate = null)
+            new.copy(completedAt = completedAt, reminder = reminder, waitingNote = null, checkBackDate = null)
         }
     }
 }

@@ -21,13 +21,15 @@ object TaskFormat {
     }
 
     /** E.g. "Due day · 09:00", "1 day before · 18:30". */
-    fun reminder(reminder: Reminder): String {
-        val day = when (reminder.daysBeforeDue) {
-            0 -> "Due day"
-            1 -> "1 day before"
-            else -> "${reminder.daysBeforeDue} days before"
-        }
-        return "$day · ${reminder.time.format(pattern("HH:mm"))}"
+    fun reminder(reminder: Reminder): String =
+        "${reminderDays(reminder.daysBeforeDue)} · ${reminder.time.format(pattern("HH:mm"))}"
+
+    /** The day part of a reminder: "Due day", "1 day before", "1 week before", "3 days before". */
+    fun reminderDays(days: Int): String = when (days) {
+        0 -> "Due day"
+        1 -> "1 day before"
+        7 -> "1 week before"
+        else -> "$days days before"
     }
 
     fun state(state: TaskState): String = when (state) {

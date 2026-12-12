@@ -1,6 +1,9 @@
 package com.example.productivity.ui.tasks
 
+import android.Manifest
+import android.os.Build
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.test.rule.GrantPermissionRule
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.filterToOne
@@ -66,6 +69,12 @@ class TaskScreensTest {
 
     @get:Rule(order = 1)
     val compose = createComposeRule()
+
+    // Setting a reminder asks for it; the system dialog would cover the screen under test.
+    @get:Rule(order = 2)
+    val notifications: GrantPermissionRule =
+        if (Build.VERSION.SDK_INT >= 33) GrantPermissionRule.grant(Manifest.permission.POST_NOTIFICATIONS)
+        else GrantPermissionRule.grant()
 
     private fun showAllTasks(
         onOpenTask: (Long) -> Unit = {},
@@ -308,5 +317,35 @@ class TaskScreensTest {
         compose.onNodeWithText("Pack boxes").assertDoesNotExist()
         compose.onNodeWithText("Done · 1").performClick()
         compose.waitUntilAtLeastOneExists(hasText("Pack boxes"), timeoutMillis = 5_000)
+    }
+
+    @Test
+    fun aReminderNeedsADueDate() {
+        showDetail(runBlocking { repo.createTask("Someday") })
+        compose.waitUntilAtLeastOneExists(hasText("Needs a due date"), timeoutMillis = 5_000)
+    }
+
+    @Test
+    fun aReminderCanBeSetOnATaskWithADueDate() {
+        val dated = runBlocking { repo.createTask("Renew passport", dueDate = java.time.LocalDate.now().plusDays(10)) }
+        showDetail(dated)
+        compose.waitUntilAtLeastOneExists(hasText("Reminder"), timeoutMillis = 5_000)
+        compose.onNodeWithText("Reminder").performClick()
+        compose.onNodeWithText("1 week before").performClick()
+        compose.onNodeWithText("Save").performClick()
+        compose.waitUntil(5_000) {
+            runBlocking { repo.getTask(dated)?.reminder } == com.example.productivity.data.tasks.Reminder(7, java.time.LocalTime.of(9, 0))
+        }
+        compose.waitUntilAtLeastOneExists(hasText("1 week before · 09:00"), timeoutMillis = 5_000)
+    }
+
+    @Test
+    fun aWaitingTasksCheckBackDateShowsInTheList() {
+        val today = java.time.LocalDate.now()
+        runBlocking {
+            repo.createTask("Return parcel").also { repo.setState(it, TaskState.Waiting, "the courier", today) }
+        }
+        showAllTasks()
+        compose.waitUntilAtLeastOneExists(hasText("Check back Today"), timeoutMillis = 5_000)
     }
 }
