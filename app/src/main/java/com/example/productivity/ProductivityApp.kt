@@ -7,6 +7,7 @@ import com.example.productivity.alerts.TaskNotifier
 import com.example.productivity.data.AppDatabase
 import com.example.productivity.data.dateChanges
 import com.example.productivity.data.habits.HabitRepository
+import com.example.productivity.data.habits.HabitSampleData
 import com.example.productivity.data.tasks.SampleData
 import com.example.productivity.data.tasks.TaskFilterStore
 import com.example.productivity.data.tasks.TaskRepository
@@ -70,17 +71,26 @@ class ProductivityApp : Application() {
         }
     }
 
-    /** Debug builds only: fill the database with the mockup's examples the first time. */
+    /**
+     * Debug builds only: fill the database with examples the first time. Tasks and habits have
+     * separate flags, so installs that already had the task examples still get the habit ones.
+     */
     private fun loadSampleDataOnce() {
         val prefs = getSharedPreferences("debug", MODE_PRIVATE)
-        if (prefs.getBoolean(SAMPLE_DATA_LOADED, false)) return
         container.appScope.launch {
-            SampleData.load(container.taskRepository)
-            prefs.edit().putBoolean(SAMPLE_DATA_LOADED, true).apply()
+            if (!prefs.getBoolean(SAMPLE_DATA_LOADED, false)) {
+                SampleData.load(container.taskRepository)
+                prefs.edit().putBoolean(SAMPLE_DATA_LOADED, true).apply()
+            }
+            if (!prefs.getBoolean(HABIT_SAMPLE_DATA_LOADED, false)) {
+                HabitSampleData.load(container.habitRepository)
+                prefs.edit().putBoolean(HABIT_SAMPLE_DATA_LOADED, true).apply()
+            }
         }
     }
 
     private companion object {
         const val SAMPLE_DATA_LOADED = "sample_data_loaded"
+        const val HABIT_SAMPLE_DATA_LOADED = "habit_sample_data_loaded"
     }
 }
