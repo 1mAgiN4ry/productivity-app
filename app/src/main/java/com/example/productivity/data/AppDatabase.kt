@@ -24,10 +24,11 @@ import com.example.productivity.data.tasks.TaskEntity
         HabitEntity::class,
         HabitCheck::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 1, to = 2), // Adds the habit tables.
+        AutoMigration(from = 2, to = 3), // Adds habits.position, for reordering.
     ],
 )
 @TypeConverters(Converters::class)

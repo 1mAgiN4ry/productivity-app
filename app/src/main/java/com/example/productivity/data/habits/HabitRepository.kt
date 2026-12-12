@@ -21,19 +21,13 @@ data class HabitStatus(
 /** Everything removed with a habit, so the deletion can be undone. */
 data class DeletedHabit(val habit: HabitEntity, val checks: List<HabitCheck>)
 
-/**
- * Days in a row a habit was done, ending today. If today isn't ticked yet the streak still
- * counts up to yesterday: it only breaks once a whole day has passed without it.
- */
-fun streak(doneDates: Set<LocalDate>, today: LocalDate): Int {
-    var day = if (today in doneDates) today else today.minusDays(1)
-    var count = 0
-    while (day in doneDates) {
-        count++
-        day = day.minusDays(1)
-    }
-    return count
-}
+/** One habit's page: its ticked days (for the calendar) and stats. */
+data class HabitDetail(
+    val habit: HabitEntity,
+    val today: LocalDate,
+    val doneDates: Set<LocalDate>,
+    val stats: HabitStats,
+)
 
 class HabitRepository(
     private val db: AppDatabase,
@@ -48,20 +42,36 @@ class HabitRepository(
 
     val today: Flow<LocalDate> = todayFlow({ ZonedDateTime.now(clock) }, dateChanges)
 
-    /** Every habit, oldest first, with today's tick and its streak. */
+    /** Every habit in list order, with today's tick and its streak. */
     val habits: Flow<List<HabitStatus>> =
         combine(dao.observeHabits(), dao.observeChecks(), today) { habits, checks, today ->
             val datesByHabit = checks.groupBy({ it.habitId }, { it.date }).mapValues { it.value.toSet() }
-            habits.sortedWith(compareBy({ it.createdAt }, { it.id })).map { habit ->
+            habits.sortedWith(LIST_ORDER).map { habit ->
                 val dates = datesByHabit[habit.id].orEmpty()
                 HabitStatus(habit, doneToday = today in dates, streak = streak(dates, today))
             }
         }
 
-    suspend fun createHabit(title: String): Long {
-        val trimmed = title.trim()
-        require(trimmed.isNotEmpty()) { "A habit needs a name" }
-        return dao.insertHabit(HabitEntity(title = trimmed, createdAt = clock.instant()))
+    /** Null once the habit is deleted. */
+    fun detail(id: Long): Flow<HabitDetail?> =
+        combine(dao.observeHabit(id), dao.observeChecks(id), today) { habit, checks, today ->
+            habit?.let {
+                val dates = checks.mapTo(HashSet()) { it.date }
+                HabitDetail(it, today, dates, habitStats(dates, today))
+            }
+        }
+
+    /** New habits go at the end of the list. */
+    suspend fun createHabit(title: String): Long = db.withTransaction {
+        val position = (dao.maxPosition() ?: -1) + 1
+        dao.insertHabit(HabitEntity(title = cleanTitle(title), createdAt = clock.instant(), position = position))
+    }
+
+    suspend fun renameHabit(id: Long, title: String) = dao.renameHabit(id, cleanTitle(title))
+
+    /** Saves a new list order: [orderedIds] is every habit, top to bottom. */
+    suspend fun reorder(orderedIds: List<Long>) = db.withTransaction {
+        orderedIds.forEachIndexed { index, id -> dao.setPosition(id, index) }
     }
 
     /** Ticks or unticks [habitId] for [date]. */
@@ -80,5 +90,12 @@ class HabitRepository(
     suspend fun restoreHabit(deleted: DeletedHabit) = db.withTransaction {
         dao.insertHabit(deleted.habit)
         dao.insertChecks(deleted.checks)
+    }
+
+    private fun cleanTitle(title: String): String =
+        title.trim().also { require(it.isNotEmpty()) { "A habit needs a name" } }
+
+    private companion object {
+        val LIST_ORDER = compareBy<HabitEntity>({ it.position }, { it.createdAt }, { it.id })
     }
 }

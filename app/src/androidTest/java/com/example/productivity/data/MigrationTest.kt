@@ -6,8 +6,10 @@ import androidx.room.testing.MigrationTestHelper
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.example.productivity.data.habits.HabitRepository
 import com.example.productivity.data.tasks.Reminder
 import com.example.productivity.data.tasks.TaskState
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -76,6 +78,25 @@ class MigrationTest {
             assertEquals(Reminder(daysBeforeDue = 2, time = LocalTime.of(9, 0)), tasks[0].reminder)
             assertEquals(TaskState.Open, tasks[1].state)
             assertEquals(listOf(2L to 1L), dao.getTaskDependencies().map { it.taskId to it.dependsOnTaskId })
+        }
+        db.close()
+    }
+
+    @Test
+    fun habitsFromVersion2SurviveTheUpgradeInTheirOldOrder() {
+        helper.createDatabase(TEST_DB, 2).apply {
+            execSQL("INSERT INTO habits (id, title, createdAt) VALUES (1, 'Stretch', 100)")
+            execSQL("INSERT INTO habits (id, title, createdAt) VALUES (2, 'Read', 200)")
+            execSQL("INSERT INTO habit_checks (habitId, date) VALUES (2, 20000)")
+            close()
+        }
+
+        val db = openCurrent()
+        runBlocking {
+            val habits = HabitRepository(db).habits.first()
+            assertEquals(listOf("Stretch", "Read"), habits.map { it.habit.title })
+            assertEquals(listOf(0, 0), habits.map { it.habit.position })
+            assertEquals(listOf(LocalDate.ofEpochDay(20000)), db.habitDao().getChecks(2).map { it.date })
         }
         db.close()
     }
