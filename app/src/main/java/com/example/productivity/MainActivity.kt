@@ -27,7 +27,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -38,8 +37,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.productivity.navigation.Screen
-import com.example.productivity.ui.habits.HabitTrackerScreen
-import com.example.productivity.ui.habits.HabitViewModel
+import com.example.productivity.ui.habits.HabitRoutes
+import com.example.productivity.ui.habits.habitGraph
 import com.example.productivity.ui.screens.PomodoroViewModel
 import com.example.productivity.ui.screens.PomodoroScreen
 import com.example.productivity.ui.screens.SettingsScreen
@@ -51,7 +50,6 @@ import com.example.productivity.ui.theme.GruvBg0
 import com.example.productivity.ui.theme.GruvFg0
 import com.example.productivity.ui.theme.GruvFg3
 import com.example.productivity.ui.theme.PomodoroInk
-import com.example.productivity.ui.theme.GruvboxTheme
 import com.example.productivity.ui.theme.ProductivityAppTheme
 
 class MainActivity : ComponentActivity() {
@@ -131,7 +129,7 @@ fun MainAppScreen(openRequest: OpenRequest? = null) {
     /** The screens styled after the Task List design: dark Gruvbox, navbar included. */
     val onGruvbox = activeScreen == Screen.TaskList || activeScreen == Screen.HabitTracker
     // Task detail is full-screen, as in the design.
-    val showNavbar = destination?.route != TaskRoutes.DETAIL
+    val showNavbar = destination?.route != TaskRoutes.DETAIL && destination?.route != HabitRoutes.DETAIL
 
     // Activity-scoped so the timer keeps running across tab switches and rotation, and so
     // the navbar and system bars can follow the current Pomodoro mode.
@@ -265,11 +263,7 @@ fun MainAppScreen(openRequest: OpenRequest? = null) {
                 pomodoro.startOn(taskId)
                 showPomodoro()
             })
-            composable(Screen.HabitTracker.route) {
-                val c = (LocalContext.current.applicationContext as ProductivityApp).container
-                val vm = viewModel { HabitViewModel(c.habitRepository, c.appScope) }
-                GruvboxTheme { HabitTrackerScreen(vm) }
-            }
+            habitGraph(navController)
             composable(Screen.Settings.route) {
                 SettingsScreen()
             }

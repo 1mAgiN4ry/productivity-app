@@ -1,18 +1,14 @@
 package com.example.productivity.ui.tasks
 
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalContext
-import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavType
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.navigation
 import androidx.navigation.navArgument
-import com.example.productivity.AppContainer
-import com.example.productivity.ProductivityApp
+import com.example.productivity.ui.components.backFrom
+import com.example.productivity.ui.components.container
 import com.example.productivity.ui.theme.GruvboxTheme
 
 object TaskRoutes {
@@ -77,15 +73,3 @@ fun NavGraphBuilder.taskGraph(nav: NavController, onStartPomodoro: (Long) -> Uni
         }
     }
 }
-
-/**
- * Pops [entry] only while it's the screen in front, so a double tap, or a screen leaving
- * itself after a deletion it triggered, can't pop the screen underneath too.
- */
-private fun NavController.backFrom(entry: NavBackStackEntry): () -> Unit = {
-    if (entry.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) popBackStack()
-}
-
-@Composable
-private fun container(): AppContainer =
-    (LocalContext.current.applicationContext as ProductivityApp).container

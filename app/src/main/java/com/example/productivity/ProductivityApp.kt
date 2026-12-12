@@ -14,6 +14,7 @@ import com.example.productivity.timer.AndroidTimerEffects
 import com.example.productivity.timer.PomodoroTimer
 import com.example.productivity.timer.PrefsTimerStore
 import com.example.productivity.timer.TimerNotifications
+import com.example.productivity.ui.habits.HabitUndo
 import com.example.productivity.ui.tasks.TaskUndo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -40,6 +41,7 @@ class AppContainer(context: Context) {
     val taskFilter = TaskFilterStore(context.getSharedPreferences("tasks", Context.MODE_PRIVATE))
 
     val habitRepository = HabitRepository(database, dateChanges = dateChanges)
+    val habitUndo = HabitUndo()
 
     val taskNotifier = TaskNotifier(context, taskRepository, dateChanges, appScope)
 
