@@ -38,9 +38,9 @@ class HabitViewModel(
         writes.launch { repo.createHabit(title) }
     }
 
-    /** Ticks or unticks [habitId] for [date], the day the screen was showing when tapped. */
-    fun setDone(habitId: Long, date: LocalDate, done: Boolean) {
-        writes.launch { repo.setDone(habitId, date, done) }
+    /** Ticks or unticks a checkpoint for [date], the day the screen was showing when tapped. */
+    fun setTick(checkpointId: Long, date: LocalDate, done: Boolean) {
+        writes.launch { repo.setTick(checkpointId, date, done) }
     }
 
     /** [orderedIds]: every habit, top to bottom. */

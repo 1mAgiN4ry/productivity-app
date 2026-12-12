@@ -68,7 +68,14 @@ fun HabitDetailScreen(vm: HabitDetailViewModel, onBack: () -> Unit) {
                 onChange = vm::rename,
             )
 
-            HabitCalendar(detail.today, detail.doneDates, vm::setDone)
+            HabitCalendar(
+                today = detail.today,
+                stateOf = detail.history::dayState,
+                onDayClick = { date ->
+                    val checkpoint = detail.history.checkpointsOn(date).first()
+                    vm.setTick(checkpoint.id, date, checkpoint.id !in detail.history.ticksOn(date))
+                },
+            )
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SectionLabel("Stats")

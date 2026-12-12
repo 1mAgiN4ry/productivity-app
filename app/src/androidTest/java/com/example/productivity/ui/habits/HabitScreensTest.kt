@@ -163,7 +163,7 @@ class HabitScreensTest {
     @Test
     fun deletingOnTheHabitPageLeavesAndTheListOffersUndo() {
         val id = runBlocking { repo.createHabit("Stretch") }
-        runBlocking { repo.setDone(id, today, true) }
+        runBlocking { repo.setTick(repo.checkpoints(id).single().id, today, true) }
         // As in the app: the page closes back onto the list.
         val detailVm = HabitDetailViewModel(repo, undo, writes, id)
         val listVm = HabitViewModel(repo, undo, writes)

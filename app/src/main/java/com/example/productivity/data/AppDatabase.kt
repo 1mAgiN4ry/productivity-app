@@ -7,8 +7,10 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
 import com.example.productivity.data.habits.HabitCheck
+import com.example.productivity.data.habits.HabitCheckpoint
 import com.example.productivity.data.habits.HabitDao
 import com.example.productivity.data.habits.HabitEntity
+import com.example.productivity.data.habits.HabitSetup
 import com.example.productivity.data.tasks.GroupDependency
 import com.example.productivity.data.tasks.GroupEntity
 import com.example.productivity.data.tasks.TaskDao
@@ -22,9 +24,11 @@ import com.example.productivity.data.tasks.TaskEntity
         TaskDependency::class,
         GroupDependency::class,
         HabitEntity::class,
+        HabitCheckpoint::class,
+        HabitSetup::class,
         HabitCheck::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 1, to = 2), // Adds the habit tables.

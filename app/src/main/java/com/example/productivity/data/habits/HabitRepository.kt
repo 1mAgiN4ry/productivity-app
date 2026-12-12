@@ -4,29 +4,52 @@ import androidx.room.withTransaction
 import com.example.productivity.data.AppDatabase
 import com.example.productivity.data.tasks.todayFlow
 import java.time.Clock
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.ZonedDateTime
+import java.time.temporal.WeekFields
+import java.util.Locale
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emptyFlow
 
-/** A habit as the list shows it. */
+/** A habit as the list shows it, today. */
 data class HabitStatus(
     val habit: HabitEntity,
+    /** The checkpoints it has today, in order; one with no title for a plain habit. */
+    val checkpoints: List<HabitCheckpoint>,
+    /** Which of [checkpoints] are ticked today. */
+    val tickedToday: Set<Long>,
+    /** How many of [checkpoints] make the day count. */
+    val minimum: Int,
     val doneToday: Boolean,
-    /** Consecutive days done; see [streak]. */
+    /** False when not due today (an unchosen day, or a weekly target already met); the list hides these. */
+    val isDue: Boolean,
+    val schedule: Schedule,
+    /** In [StreakUnit]s of [schedule]. */
     val streak: Int,
+    /** Weekly-style schedules only: done days so far this week. */
+    val doneThisWeek: Int?,
 )
 
-/** Everything removed with a habit, so the deletion can be undone. */
-data class DeletedHabit(val habit: HabitEntity, val checks: List<HabitCheck>)
-
-/** One habit's page: its ticked days (for the calendar) and stats. */
+/** One habit's page: everything the calendar and stats need. */
 data class HabitDetail(
     val habit: HabitEntity,
     val today: LocalDate,
-    val doneDates: Set<LocalDate>,
+    val history: HabitHistory,
     val stats: HabitStats,
+) {
+    /** Today's setup, which is what changing the schedule or minimum edits. */
+    val setup: HabitSetup get() = history.setupOn(today)
+    val checkpoints: List<HabitCheckpoint> get() = history.checkpointsOn(today)
+}
+
+/** Everything removed with a habit, so the deletion can be undone. */
+data class DeletedHabit(
+    val habit: HabitEntity,
+    val checkpoints: List<HabitCheckpoint>,
+    val setups: List<HabitSetup>,
+    val checks: List<HabitCheck>,
 )
 
 class HabitRepository(
@@ -35,36 +58,82 @@ class HabitRepository(
     private val fixedClock: Clock? = null,
     /** Date, time and time zone change signals, so [today] can't go stale. See [todayFlow]. */
     dateChanges: Flow<Unit> = emptyFlow(),
+    /** Fixed in tests. Read each time otherwise, as the locale can change. */
+    private val firstDayOfWeek: () -> DayOfWeek = { WeekFields.of(Locale.getDefault()).firstDayOfWeek },
 ) {
     private val dao = db.habitDao()
 
     private val clock: Clock get() = fixedClock ?: Clock.systemDefaultZone()
 
+    private fun today(): LocalDate = LocalDate.now(clock)
+
     val today: Flow<LocalDate> = todayFlow({ ZonedDateTime.now(clock) }, dateChanges)
 
-    /** Every habit in list order, with today's tick and its streak. */
-    val habits: Flow<List<HabitStatus>> =
-        combine(dao.observeHabits(), dao.observeChecks(), today) { habits, checks, today ->
-            val datesByHabit = checks.groupBy({ it.habitId }, { it.date }).mapValues { it.value.toSet() }
-            habits.sortedWith(LIST_ORDER).map { habit ->
-                val dates = datesByHabit[habit.id].orEmpty()
-                HabitStatus(habit, doneToday = today in dates, streak = streak(dates, today))
-            }
+    private fun histories(
+        checkpoints: List<HabitCheckpoint>,
+        setups: List<HabitSetup>,
+        checks: List<HabitCheck>,
+    ): Map<Long, HabitHistory> {
+        val checkpointsByHabit = checkpoints.groupBy { it.habitId }
+        val habitOfCheckpoint = checkpoints.associate { it.id to it.habitId }
+        val checksByHabit = checks.groupBy { habitOfCheckpoint[it.checkpointId] }
+        val weekStart = firstDayOfWeek()
+        return setups.groupBy { it.habitId }.mapValues { (habitId, habitSetups) ->
+            HabitHistory(habitSetups, checkpointsByHabit[habitId].orEmpty(), checksByHabit[habitId].orEmpty(), weekStart)
         }
+    }
+
+    /** Every habit in list order, due or not, as of today. */
+    val habits: Flow<List<HabitStatus>> = combine(
+        dao.observeHabits(),
+        dao.observeCheckpoints(),
+        dao.observeSetups(),
+        dao.observeChecks(),
+        today,
+    ) { habits, checkpoints, setups, checks, today ->
+        val histories = histories(checkpoints, setups, checks)
+        habits.sortedWith(LIST_ORDER).mapNotNull { habit ->
+            // Missing only mid-write, between inserting a habit and its setup.
+            val history = histories[habit.id] ?: return@mapNotNull null
+            val schedule = history.setupOn(today).schedule
+            HabitStatus(
+                habit = habit,
+                checkpoints = history.checkpointsOn(today),
+                tickedToday = history.ticksOn(today),
+                minimum = history.minimumOn(today),
+                doneToday = history.isDone(today),
+                isDue = history.isDueToday(today),
+                schedule = schedule,
+                streak = history.currentStreak(today),
+                doneThisWeek = if (schedule is Schedule.PerWeek) history.doneDaysInWeek(history.weekStart(today), today) else null,
+            )
+        }
+    }
 
     /** Null once the habit is deleted. */
-    fun detail(id: Long): Flow<HabitDetail?> =
-        combine(dao.observeHabit(id), dao.observeChecks(id), today) { habit, checks, today ->
-            habit?.let {
-                val dates = checks.mapTo(HashSet()) { it.date }
-                HabitDetail(it, today, dates, habitStats(dates, today))
-            }
-        }
+    fun detail(id: Long): Flow<HabitDetail?> = combine(
+        dao.observeHabits(),
+        dao.observeCheckpoints(),
+        dao.observeSetups(),
+        dao.observeChecks(),
+        today,
+    ) { habits, checkpoints, setups, checks, today ->
+        val habit = habits.find { it.id == id } ?: return@combine null
+        val history = histories(
+            checkpoints.filter { it.habitId == id },
+            setups.filter { it.habitId == id },
+            checks,
+        )[id] ?: return@combine null
+        HabitDetail(habit, today, history, history.stats(today))
+    }
 
-    /** New habits go at the end of the list. */
-    suspend fun createHabit(title: String): Long = db.withTransaction {
+    /** New habits go at the end of the list, with one untitled checkpoint and a minimum of one. */
+    suspend fun createHabit(title: String, schedule: Schedule = Schedule.Daily): Long = db.withTransaction {
         val position = (dao.maxPosition() ?: -1) + 1
-        dao.insertHabit(HabitEntity(title = cleanTitle(title), createdAt = clock.instant(), position = position))
+        val id = dao.insertHabit(HabitEntity(title = cleanTitle(title), createdAt = clock.instant(), position = position))
+        dao.insertCheckpoint(HabitCheckpoint(habitId = id, title = null, position = 0, addedOn = BEGINNING))
+        dao.upsertSetup(HabitSetup.of(id, BEGINNING, schedule, minimum = 1))
+        id
     }
 
     suspend fun renameHabit(id: Long, title: String) = dao.renameHabit(id, cleanTitle(title))
@@ -74,28 +143,89 @@ class HabitRepository(
         orderedIds.forEachIndexed { index, id -> dao.setPosition(id, index) }
     }
 
-    /** Ticks or unticks [habitId] for [date]. */
-    suspend fun setDone(habitId: Long, date: LocalDate, done: Boolean) {
-        val check = HabitCheck(habitId, date)
+    /** Every checkpoint the habit has ever had, removed ones included, in order. */
+    suspend fun checkpoints(habitId: Long): List<HabitCheckpoint> =
+        dao.getCheckpoints(habitId).sortedWith(compareBy({ it.position }, { it.id }))
+
+    /** Ticks or unticks a checkpoint for [date]. */
+    suspend fun setTick(checkpointId: Long, date: LocalDate, done: Boolean) {
+        val check = HabitCheck(checkpointId, date)
         if (done) dao.insertChecks(listOf(check)) else dao.deleteCheck(check)
+    }
+
+    // Changing what a habit is. These apply from today, so past days keep the setup they had, unless
+    // nothing was ticked before today: then there's no history to protect and they apply throughout.
+
+    suspend fun setSchedule(habitId: Long, schedule: Schedule) = changeSetup(habitId) { it.copy(schedule = schedule) }
+
+    suspend fun setMinimum(habitId: Long, minimum: Int) = changeSetup(habitId) { it.copy(minimum = minimum.coerceAtLeast(1)) }
+
+    /** Adds a checkpoint at the end. */
+    suspend fun addCheckpoint(habitId: Long, title: String): Long = db.withTransaction {
+        val from = changesFrom(habitId)
+        val position = (dao.getCheckpoints(habitId).maxOfOrNull { it.position } ?: -1) + 1
+        dao.insertCheckpoint(HabitCheckpoint(habitId = habitId, title = cleanTitle(title), position = position, addedOn = from))
+    }
+
+    /** A blank [title] clears it, so the checkpoint shows the habit's name. Renaming doesn't change history. */
+    suspend fun renameCheckpoint(id: Long, title: String) = db.withTransaction {
+        val checkpoint = dao.getCheckpoint(id) ?: return@withTransaction
+        dao.updateCheckpoint(checkpoint.copy(title = title.trim().ifEmpty { null }))
+    }
+
+    /** Past days keep it (and their ticks on it) unless it was added today or there's no history. Can't remove the last one. */
+    suspend fun removeCheckpoint(id: Long) = db.withTransaction {
+        val checkpoint = dao.getCheckpoint(id) ?: return@withTransaction
+        val today = today()
+        val others = dao.getCheckpoints(checkpoint.habitId).filter { it.id != id && it.activeOn(today) }
+        require(others.isNotEmpty()) { "A habit needs at least one checkpoint" }
+        val from = changesFrom(checkpoint.habitId)
+        if (from == BEGINNING || !checkpoint.addedOn.isBefore(today)) {
+            dao.deleteCheckpoint(id)
+        } else {
+            dao.updateCheckpoint(checkpoint.copy(removedOn = today))
+        }
     }
 
     suspend fun deleteHabit(id: Long): DeletedHabit? = db.withTransaction {
         val habit = dao.getHabit(id) ?: return@withTransaction null
-        val checks = dao.getChecks(id)
+        val deleted = DeletedHabit(habit, dao.getCheckpoints(id), dao.getSetups(id), dao.getChecks(id))
         dao.deleteHabit(id)
-        DeletedHabit(habit, checks)
+        deleted
     }
 
     suspend fun restoreHabit(deleted: DeletedHabit) = db.withTransaction {
         dao.insertHabit(deleted.habit)
+        dao.insertCheckpoints(deleted.checkpoints)
+        dao.insertSetups(deleted.setups)
         dao.insertChecks(deleted.checks)
     }
+
+    /** Today, or the beginning if nothing was ticked before today. */
+    private suspend fun changesFrom(habitId: Long): LocalDate {
+        val today = today()
+        return if (dao.countChecksBefore(habitId, today) > 0) today else BEGINNING
+    }
+
+    private suspend fun changeSetup(habitId: Long, change: (SetupDraft) -> SetupDraft) = db.withTransaction {
+        val today = today()
+        val setups = dao.getSetups(habitId)
+        val current = setups.lastOrNull { !it.startsOn.isAfter(today) } ?: setups.firstOrNull() ?: return@withTransaction
+        val next = change(SetupDraft(current.schedule, current.minimum))
+        val from = changesFrom(habitId)
+        if (from == BEGINNING) dao.deleteSetups(habitId)
+        dao.upsertSetup(HabitSetup.of(habitId, from, next.schedule, next.minimum))
+    }
+
+    private data class SetupDraft(val schedule: Schedule, val minimum: Int)
 
     private fun cleanTitle(title: String): String =
         title.trim().also { require(it.isNotEmpty()) { "A habit needs a name" } }
 
-    private companion object {
-        val LIST_ORDER = compareBy<HabitEntity>({ it.position }, { it.createdAt }, { it.id })
+    companion object {
+        /** Where a habit's first setup and checkpoint start, so backfilled days are covered. */
+        val BEGINNING: LocalDate = LocalDate.ofEpochDay(0)
+
+        private val LIST_ORDER = compareBy<HabitEntity>({ it.position }, { it.createdAt }, { it.id })
     }
 }

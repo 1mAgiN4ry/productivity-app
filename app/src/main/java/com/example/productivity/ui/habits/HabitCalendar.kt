@@ -2,6 +2,7 @@ package com.example.productivity.ui.habits
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,7 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -27,10 +27,13 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.productivity.data.habits.DayState
 import com.example.productivity.data.habits.HabitStats
+import com.example.productivity.data.habits.StreakUnit
 import com.example.productivity.ui.components.AppIcons
 import com.example.productivity.ui.components.PlainIconButton
 import com.example.productivity.ui.components.dmMono
@@ -47,11 +50,17 @@ import java.time.format.TextStyle
 import java.time.temporal.WeekFields
 
 /**
- * A month of days to tick or untick, starting on this month. Earlier months are open for
- * backfilling; days after [today] can't be ticked. Weeks start on the locale's first day.
+ * A month of days, starting on this month: done days filled, part-done days shaded, days off
+ * the schedule dimmed. Earlier months are open for backfilling; days after [today] can't be
+ * tapped. Weeks start on the locale's first day.
  */
 @Composable
-internal fun HabitCalendar(today: LocalDate, done: Set<LocalDate>, onToggle: (LocalDate, Boolean) -> Unit) {
+internal fun HabitCalendar(
+    today: LocalDate,
+    stateOf: (LocalDate) -> DayState,
+    onDayClick: (LocalDate) -> Unit,
+    isScheduled: (LocalDate) -> Boolean = { true },
+) {
     val locale = LocalConfiguration.current.locales[0]
     val firstDay = WeekFields.of(locale).firstDayOfWeek
     val thisMonth = YearMonth.from(today)
@@ -99,10 +108,11 @@ internal fun HabitCalendar(today: LocalDate, done: Set<LocalDate>, onToggle: (Lo
                             DayCell(
                                 day = dayOfMonth,
                                 description = date.format(describe),
-                                isDone = date in done,
+                                state = stateOf(date),
                                 isToday = date == today,
                                 isFuture = date.isAfter(today),
-                                onToggle = { onToggle(date, it) },
+                                isScheduled = isScheduled(date),
+                                onClick = { onDayClick(date) },
                             )
                         }
                     }
@@ -116,19 +126,34 @@ internal fun HabitCalendar(today: LocalDate, done: Set<LocalDate>, onToggle: (Lo
 private fun DayCell(
     day: Int,
     description: String,
-    isDone: Boolean,
+    state: DayState,
     isToday: Boolean,
     isFuture: Boolean,
-    onToggle: (Boolean) -> Unit,
+    isScheduled: Boolean,
+    onClick: () -> Unit,
 ) {
+    val isDone = state == DayState.Done
     Box(
         modifier = Modifier
             .size(40.dp)
             .clip(CircleShape)
-            .background(if (isDone) GruvFg0 else Color.Transparent)
+            .background(
+                when (state) {
+                    DayState.Done -> GruvFg0
+                    DayState.Partial -> GruvBg2
+                    DayState.None -> Color.Transparent
+                }
+            )
             .then(if (isToday && !isDone) Modifier.border(2.dp, GruvFg0, CircleShape) else Modifier)
-            .toggleable(value = isDone, enabled = !isFuture, role = Role.Checkbox, onValueChange = onToggle)
-            .semantics { contentDescription = if (isToday) "Today, $description" else description },
+            .clickable(enabled = !isFuture, role = Role.Button, onClick = onClick)
+            .semantics {
+                contentDescription = if (isToday) "Today, $description" else description
+                stateDescription = when (state) {
+                    DayState.Done -> "Done"
+                    DayState.Partial -> "Partly done"
+                    DayState.None -> if (isScheduled) "Not done" else "Not scheduled"
+                }
+            },
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -138,6 +163,7 @@ private fun DayCell(
                 when {
                     isDone -> GruvBg0
                     isFuture -> GruvFg4
+                    !isScheduled && state == DayState.None -> GruvFg4
                     else -> GruvFg0
                 },
             ),
@@ -145,22 +171,29 @@ private fun DayCell(
     }
 }
 
-/** Current and best streak, then the last 30 days and all-time total, as a 2×2 grid. */
+/**
+ * Current and best streak (in days or weeks, as the schedule counts), how the recent stretch
+ * went, and how many days were ever done, as a 2×2 grid.
+ */
 @Composable
 internal fun HabitStatsGrid(stats: HabitStats) {
+    val streak = { n: Int -> if (stats.unit == StreakUnit.Weeks) weeks(n) else days(n) }
+    val recent = if (stats.unit == StreakUnit.Weeks) "Last 4 weeks" else "Last 30 days"
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            StatTile(days(stats.currentStreak), "Current streak", Modifier.weight(1f))
-            StatTile(days(stats.bestStreak), "Best streak", Modifier.weight(1f))
+            StatTile(streak(stats.currentStreak), "Current streak", Modifier.weight(1f))
+            StatTile(streak(stats.bestStreak), "Best streak", Modifier.weight(1f))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            StatTile("${stats.last30Days} / 30", "Last 30 days", Modifier.weight(1f))
+            StatTile("${stats.recentDone} / ${stats.recentDue}", recent, Modifier.weight(1f))
             StatTile(days(stats.totalDays), "Total done", Modifier.weight(1f))
         }
     }
 }
 
-private fun days(n: Int) = if (n == 1) "1 day" else "$n days"
+internal fun days(n: Int) = if (n == 1) "1 day" else "$n days"
+
+internal fun weeks(n: Int) = if (n == 1) "1 week" else "$n weeks"
 
 @Composable
 private fun StatTile(value: String, label: String, modifier: Modifier) {

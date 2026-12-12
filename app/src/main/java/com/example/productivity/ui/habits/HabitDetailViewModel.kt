@@ -32,9 +32,9 @@ class HabitDetailViewModel(
         .map { HabitDetailUiState(loading = false, detail = it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HabitDetailUiState())
 
-    /** Ticks or unticks any day up to today. */
-    fun setDone(date: LocalDate, done: Boolean) {
-        writes.launch { repo.setDone(habitId, date, done) }
+    /** Ticks or unticks a checkpoint on any day up to today. */
+    fun setTick(checkpointId: Long, date: LocalDate, done: Boolean) {
+        writes.launch { repo.setTick(checkpointId, date, done) }
     }
 
     /** The latest typed name not yet saved, and the save waiting for typing to pause. */

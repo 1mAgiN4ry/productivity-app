@@ -7,6 +7,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.productivity.data.habits.HabitRepository
+import com.example.productivity.data.habits.Schedule
 import com.example.productivity.data.tasks.Reminder
 import com.example.productivity.data.tasks.TaskState
 import kotlinx.coroutines.flow.first
@@ -97,6 +98,35 @@ class MigrationTest {
             assertEquals(listOf("Stretch", "Read"), habits.map { it.habit.title })
             assertEquals(listOf(0, 0), habits.map { it.habit.position })
             assertEquals(listOf(LocalDate.ofEpochDay(20000)), db.habitDao().getChecks(2).map { it.date })
+        }
+        db.close()
+    }
+
+    @Test
+    fun habitTicksFromVersion3MoveOntoADailyCheckpoint() {
+        helper.createDatabase(TEST_DB, 3).apply {
+            execSQL("INSERT INTO habits (id, title, createdAt, position) VALUES (1, 'Stretch', 100, 1)")
+            execSQL("INSERT INTO habits (id, title, createdAt, position) VALUES (2, 'Read', 200, 0)")
+            execSQL("INSERT INTO habit_checks (habitId, date) VALUES (1, 20000)")
+            execSQL("INSERT INTO habit_checks (habitId, date) VALUES (1, 20001)")
+            execSQL("INSERT INTO habit_checks (habitId, date) VALUES (2, 20001)")
+            close()
+        }
+
+        val db = openCurrent()
+        runBlocking {
+            val dao = db.habitDao()
+            val checkpoint = dao.getCheckpoints(1).single()
+            assertEquals(null, checkpoint.title)
+            assertEquals(HabitRepository.BEGINNING, checkpoint.addedOn)
+            assertEquals(listOf(20000L, 20001L), dao.getChecks(1).map { it.date.toEpochDay() }.sorted())
+            assertEquals(listOf(20001L), dao.getChecks(2).map { it.date.toEpochDay() })
+            val setup = dao.getSetups(1).single()
+            assertEquals(Schedule.Daily, setup.schedule)
+            assertEquals(1, setup.minimum)
+            // Order and new ids carry on as before.
+            assertEquals(listOf("Read", "Stretch"), HabitRepository(db).habits.first().map { it.habit.title })
+            assertEquals(3L, HabitRepository(db).createHabit("Floss"))
         }
         db.close()
     }

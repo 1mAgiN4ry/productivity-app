@@ -102,7 +102,7 @@ fun HabitTrackerScreen(vm: HabitViewModel, onOpenHabit: (Long) -> Unit) {
                     HabitRow(
                         status = status,
                         dragging = dragging,
-                        onToggle = { vm.setDone(id, state.today, it) },
+                        onToggle = { vm.setTick(status.checkpoints.first().id, state.today, it) },
                         onOpen = { onOpenHabit(id) },
                         onMoveUp = if (index > 0) ({ vm.reorder(habits.ids().moved(index, index - 1)) }) else null,
                         onMoveDown = if (index < habits.lastIndex) ({ vm.reorder(habits.ids().moved(index, index + 1)) }) else null,

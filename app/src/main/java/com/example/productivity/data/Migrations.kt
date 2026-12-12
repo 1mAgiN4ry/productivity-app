@@ -20,4 +20,43 @@ import androidx.room.migration.Migration
  * 4. Run MigrationTest (`./gradlew connectedDebugAndroidTest`). Add a case there if the step
  *    transforms existing rows.
  */
-val ALL_MIGRATIONS: Array<Migration> = arrayOf()
+/**
+ * Habits gain checkpoints (several ticks a day, e.g. brush, brush, floss) and dated setups
+ * (schedule and minimum). Each existing habit gets one untitled checkpoint, with the same id as
+ * the habit so its ticks can move straight across, and a daily setup needing one tick: exactly
+ * how it behaved before.
+ */
+val MIGRATION_3_4 = Migration(3, 4) { db ->
+    db.execSQL(
+        "CREATE TABLE IF NOT EXISTS `habit_checkpoints` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+            "`habitId` INTEGER NOT NULL, `title` TEXT, `position` INTEGER NOT NULL, `addedOn` INTEGER NOT NULL, " +
+            "`removedOn` INTEGER, FOREIGN KEY(`habitId`) REFERENCES `habits`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )"
+    )
+    db.execSQL("CREATE INDEX IF NOT EXISTS `index_habit_checkpoints_habitId` ON `habit_checkpoints` (`habitId`)")
+    db.execSQL(
+        "CREATE TABLE IF NOT EXISTS `habit_setups` (`habitId` INTEGER NOT NULL, `startsOn` INTEGER NOT NULL, " +
+            "`days` INTEGER NOT NULL, `timesPerWeek` INTEGER NOT NULL, `minimum` INTEGER NOT NULL, " +
+            "PRIMARY KEY(`habitId`, `startsOn`), " +
+            "FOREIGN KEY(`habitId`) REFERENCES `habits`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )"
+    )
+    // Epoch day 0 is HabitRepository.BEGINNING; 127 is every day of the week.
+    db.execSQL(
+        "INSERT INTO habit_checkpoints (id, habitId, title, position, addedOn, removedOn) " +
+            "SELECT id, id, NULL, 0, 0, NULL FROM habits"
+    )
+    db.execSQL(
+        "INSERT INTO habit_setups (habitId, startsOn, days, timesPerWeek, minimum) " +
+            "SELECT id, 0, 127, 0, 1 FROM habits"
+    )
+    // Ticks now belong to a checkpoint rather than a habit.
+    db.execSQL(
+        "CREATE TABLE IF NOT EXISTS `habit_checks_new` (`checkpointId` INTEGER NOT NULL, `date` INTEGER NOT NULL, " +
+            "PRIMARY KEY(`checkpointId`, `date`), " +
+            "FOREIGN KEY(`checkpointId`) REFERENCES `habit_checkpoints`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )"
+    )
+    db.execSQL("INSERT INTO habit_checks_new (checkpointId, date) SELECT habitId, date FROM habit_checks")
+    db.execSQL("DROP TABLE habit_checks")
+    db.execSQL("ALTER TABLE habit_checks_new RENAME TO habit_checks")
+}
+
+val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_3_4)

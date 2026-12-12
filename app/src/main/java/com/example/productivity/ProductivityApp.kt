@@ -72,8 +72,8 @@ class ProductivityApp : Application() {
     }
 
     /**
-     * Debug builds only: fill the database with examples the first time. Tasks and habits have
-     * separate flags, so installs that already had the task examples still get the habit ones.
+     * Debug builds only: fill the database with examples the first time. Each set has its own
+     * flag, so installs that already had the earlier sets still get the later ones.
      */
     private fun loadSampleDataOnce() {
         val prefs = getSharedPreferences("debug", MODE_PRIVATE)
@@ -86,11 +86,16 @@ class ProductivityApp : Application() {
                 HabitSampleData.load(container.habitRepository)
                 prefs.edit().putBoolean(HABIT_SAMPLE_DATA_LOADED, true).apply()
             }
+            if (!prefs.getBoolean(HABIT_SCHEDULE_SAMPLES_LOADED, false)) {
+                HabitSampleData.loadSchedules(container.habitRepository)
+                prefs.edit().putBoolean(HABIT_SCHEDULE_SAMPLES_LOADED, true).apply()
+            }
         }
     }
 
     private companion object {
         const val SAMPLE_DATA_LOADED = "sample_data_loaded"
         const val HABIT_SAMPLE_DATA_LOADED = "habit_sample_data_loaded"
+        const val HABIT_SCHEDULE_SAMPLES_LOADED = "habit_schedule_samples_loaded"
     }
 }
