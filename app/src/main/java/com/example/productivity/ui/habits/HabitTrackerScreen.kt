@@ -18,7 +18,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -57,6 +56,7 @@ import com.example.productivity.ui.components.AppSnackbar
 import com.example.productivity.ui.components.EmptyMessage
 import com.example.productivity.ui.components.PrimaryButton
 import com.example.productivity.ui.components.SheetBody
+import com.example.productivity.ui.components.SquircleShape
 import com.example.productivity.ui.components.TitleForm
 import com.example.productivity.ui.components.bottomRule
 import com.example.productivity.ui.components.dmMono
@@ -67,7 +67,7 @@ import com.example.productivity.ui.theme.GruvBg2
 import com.example.productivity.ui.theme.GruvFg0
 import com.example.productivity.ui.theme.GruvYellow
 
-/** Daily habits: tick today with the circle, tap a habit to open it, long-press and drag to reorder. */
+/** Daily habits: tick today with the squircle, tap a habit to open it, long-press and drag to reorder. */
 @Composable
 fun HabitTrackerScreen(vm: HabitViewModel, onOpenHabit: (Long) -> Unit) {
     val state by vm.state.collectAsStateWithLifecycle()
@@ -239,7 +239,7 @@ private class Reorder(private val list: LazyListState) {
 }
 
 /**
- * The circle ticks today; the rest of the row opens the habit. Screen readers get Move up and
+ * The squircle ticks today; the rest of the row opens the habit. Screen readers get Move up and
  * Move down in place of dragging.
  */
 @Composable
@@ -270,7 +270,7 @@ private fun HabitRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        // A 48dp touch target around the 24dp circle.
+        // A 48dp touch target around the 24dp squircle.
         Box(
             modifier = Modifier
                 .size(48.dp)
@@ -284,9 +284,9 @@ private fun HabitRow(
             Box(
                 modifier = Modifier
                     .size(24.dp)
-                    .clip(CircleShape)
+                    .clip(SquircleShape)
                     .background(if (done) GruvFg0 else Color.Transparent)
-                    .border(2.dp, GruvFg0, CircleShape),
+                    .border(2.dp, GruvFg0, SquircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 if (done) Icon(AppIcons.Check, contentDescription = null, tint = GruvBg0, modifier = Modifier.size(15.dp))
