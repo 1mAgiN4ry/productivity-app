@@ -42,6 +42,8 @@ data class TaskListUiState(
     val hiddenUpcoming: Int = 0,
     /** Every group, for choosing one when creating a task. */
     val allGroups: List<GroupEntity> = emptyList(),
+    /** Group view only: its done and dropped tasks, most recently finished first. */
+    val finished: List<TaskStatus> = emptyList(),
     /** Group view only: open tasks elsewhere that could be added to this group. */
     val candidates: List<GroupCandidate> = emptyList(),
     /** All view only: the filter sheet's choices. */
@@ -93,6 +95,10 @@ class TaskListViewModel(
                 tasks = shown,
                 groups = if (groupId == null && !flat) graph.groupSummaries() else emptyList(),
                 group = groupId?.let(graph::group)?.let(graph::summaryOf),
+                finished = if (groupId == null) emptyList() else graph.tasksIn(groupId)
+                    .filter { !it.state.isActive }
+                    .sortedByDescending { it.completedAt }
+                    .map { graph.statusOf(it, today) },
                 showHidden = show,
                 hiddenBlocked = hidden.count { it.isBlocked },
                 hiddenUpcoming = hidden.count { !it.isBlocked },

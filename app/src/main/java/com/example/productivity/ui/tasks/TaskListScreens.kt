@@ -8,9 +8,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -32,6 +35,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.productivity.data.tasks.Blocker
+import com.example.productivity.data.tasks.TaskState
 import com.example.productivity.data.tasks.TaskStatus
 import java.time.LocalDate
 import com.example.productivity.ui.theme.GruvBg0
@@ -202,6 +206,7 @@ fun GroupScreen(
     var creating by rememberSaveable { mutableStateOf(false) }
     var renaming by rememberSaveable { mutableStateOf(false) }
     var dismantling by rememberSaveable { mutableStateOf(false) }
+    var showFinished by rememberSaveable { mutableStateOf(false) }
     UndoDeleteEffect(vm, snackbar)
     UndoDoneEffect(vm, snackbar)
     LaunchedEffect(vm) { vm.messages.collect { snackbar.showSnackbar(it) } }
@@ -260,6 +265,16 @@ fun GroupScreen(
                 item {
                     HiddenTasksLink(state.showHidden, state.hiddenBlocked, state.hiddenUpcoming, vm::toggleHidden)
                 }
+                if (state.finished.isNotEmpty()) {
+                    item(key = "finished-header") {
+                        FinishedHeader(state.finished, expanded = showFinished) { showFinished = !showFinished }
+                    }
+                    if (showFinished) {
+                        items(state.finished, key = { it.task.id }) { status ->
+                            ListTaskRow(status, state.today, null, vm, onOpenTask, onOpenGroup, onStartPomodoro)
+                        }
+                    }
+                }
                 item {
                     InfoNote(
                         text = "This group completes on its own once none of its tasks are open.",
@@ -300,6 +315,29 @@ fun GroupScreen(
             confirmLabel = "Dismantle",
             onConfirm = vm::dismantleGroup,
         ) { dismantling = false }
+    }
+}
+
+/** "Done · 3" (or "Done & dropped · 3"), tapping shows or hides the group's finished tasks. */
+@Composable
+private fun FinishedHeader(finished: List<TaskStatus>, expanded: Boolean, onToggle: () -> Unit) {
+    val label = if (finished.any { it.task.state == TaskState.Dropped }) "Done & dropped" else "Done"
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clickable(role = Role.Button, onClickLabel = if (expanded) "Hide" else "Show", onClick = onToggle)
+            .padding(horizontal = 24.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text("$label · ${finished.size}", style = dmSans(14, FontWeight.Bold, GruvFg3), modifier = Modifier.weight(1f))
+        Icon(
+            imageVector = if (expanded) TaskIcons.ChevronDown else TaskIcons.ChevronRight,
+            contentDescription = null,
+            tint = GruvFg3,
+            modifier = Modifier.size(18.dp),
+        )
     }
 }
 

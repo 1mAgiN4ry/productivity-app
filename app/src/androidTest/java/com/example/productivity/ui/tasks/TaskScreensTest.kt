@@ -292,4 +292,21 @@ class TaskScreensTest {
         compose.onNodeWithContentDescription("Stop depending on “Pack boxes”").performClick()
         compose.waitUntil(5_000) { runBlocking { repo.graph.first().dependenciesOf(id) }.isEmpty() }
     }
+
+    @Test
+    fun aGroupsFinishedTasksCanBeShown() {
+        val group = runBlocking {
+            repo.createGroup("Moving").also { g ->
+                repo.createTask("Hand back keys", groupId = g)
+                repo.createTask("Pack boxes", groupId = g).also { repo.setState(it, TaskState.Done) }
+            }
+        }
+        val vm = TaskListViewModel(repo, undo, writes, group)
+        compose.setContent { GruvboxTheme { GroupScreen(vm, onBack = {}, onOpenTask = {}, onOpenGroup = {}) } }
+
+        compose.waitUntilAtLeastOneExists(hasText("Done · 1"), timeoutMillis = 5_000)
+        compose.onNodeWithText("Pack boxes").assertDoesNotExist()
+        compose.onNodeWithText("Done · 1").performClick()
+        compose.waitUntilAtLeastOneExists(hasText("Pack boxes"), timeoutMillis = 5_000)
+    }
 }
