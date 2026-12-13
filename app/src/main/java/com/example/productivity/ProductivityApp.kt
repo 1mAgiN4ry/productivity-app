@@ -16,6 +16,7 @@ import com.example.productivity.timer.AndroidTimerEffects
 import com.example.productivity.timer.PomodoroTimer
 import com.example.productivity.timer.PrefsTimerStore
 import com.example.productivity.timer.TimerNotifications
+import com.example.productivity.widget.HabitWidget
 import com.example.productivity.ui.habits.HabitUndo
 import com.example.productivity.ui.tasks.TaskUndo
 import kotlinx.coroutines.CoroutineScope
@@ -71,6 +72,7 @@ class ProductivityApp : Application() {
         container = AppContainer(this)
         container.taskNotifier.start()
         container.habitNotifier.start()
+        HabitWidget.keepUpdated(this, container.habitRepository, container.appScope)
         if ((applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
             loadSampleDataOnce()
         }

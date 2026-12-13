@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Productivity App</string>
+    <string name="habit_widget_description">Tick off your habits for today</string>
 </resources>

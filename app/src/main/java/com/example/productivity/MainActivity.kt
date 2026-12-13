@@ -81,6 +81,7 @@ class MainActivity : ComponentActivity() {
             taskId >= 0 -> OpenRequest(OpenTarget.Task(taskId))
             habitId >= 0 -> OpenRequest(OpenTarget.Habit(habitId))
             intent?.getBooleanExtra(EXTRA_OPEN_POMODORO, false) == true -> OpenRequest(OpenTarget.Pomodoro)
+            intent?.getBooleanExtra(EXTRA_OPEN_HABITS, false) == true -> OpenRequest(OpenTarget.Habits)
             else -> return
         }
     }
@@ -89,6 +90,7 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_OPEN_POMODORO = "open_pomodoro"
         const val EXTRA_OPEN_TASK = "open_task"
         const val EXTRA_OPEN_HABIT = "open_habit"
+        const val EXTRA_OPEN_HABITS = "open_habits"
     }
 }
 
@@ -96,6 +98,7 @@ sealed interface OpenTarget {
     data object Pomodoro : OpenTarget
     data class Task(val id: Long) : OpenTarget
     data class Habit(val id: Long) : OpenTarget
+    data object Habits : OpenTarget
 }
 
 /** Not a data class: tapping the same notification twice is two requests. */
@@ -118,6 +121,11 @@ fun MainAppScreen(openRequest: OpenRequest? = null) {
             is OpenTarget.Task -> {
                 showTab(Screen.TaskList)
                 navController.navigate(TaskRoutes.task(target.id)) { launchSingleTop = true }
+            }
+            OpenTarget.Habits -> {
+                showTab(Screen.HabitTracker)
+                // Back to the list from a habit's page or the archive.
+                navController.popBackStack(HabitRoutes.LIST, inclusive = false)
             }
             is OpenTarget.Habit -> {
                 showTab(Screen.HabitTracker)

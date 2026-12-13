@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The habit widget's ticked squircle, like the app's SquircleTick (the same superellipse as SquircleShape). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M21.50,12.00 L21.48,14.97 L21.41,16.20 L21.29,17.12 L21.13,17.88 L20.92,18.52 L20.66,19.08 L20.35,19.57 L19.99,19.99 L19.57,20.35 L19.08,20.66 L18.52,20.92 L17.88,21.13 L17.12,21.29 L16.20,21.41 L14.97,21.48 L12.00,21.50 L9.03,21.48 L7.80,21.41 L6.88,21.29 L6.12,21.13 L5.48,20.92 L4.92,20.66 L4.43,20.35 L4.01,19.99 L3.65,19.57 L3.34,19.08 L3.08,18.52 L2.87,17.88 L2.71,17.12 L2.59,16.20 L2.52,14.97 L2.50,12.00 L2.52,9.03 L2.59,7.80 L2.71,6.88 L2.87,6.12 L3.08,5.48 L3.34,4.92 L3.65,4.43 L4.01,4.01 L4.43,3.65 L4.92,3.34 L5.48,3.08 L6.12,2.87 L6.88,2.71 L7.80,2.59 L9.03,2.52 L12.00,2.50 L14.97,2.52 L16.20,2.59 L17.12,2.71 L17.88,2.87 L18.52,3.08 L19.08,3.34 L19.57,3.65 L19.99,4.01 L20.35,4.43 L20.66,4.92 L20.92,5.48 L21.13,6.12 L21.29,6.88 L21.41,7.80 L21.48,9.03 Z"
+        android:fillColor="#FBF1C7"
+        android:strokeColor="#FBF1C7"
+        android:strokeWidth="2" />
+    <path
+        android:pathData="M7.5,12.3l3,3L16.5,9"
+        android:fillColor="#00000000"
+        android:strokeColor="#282828"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>
