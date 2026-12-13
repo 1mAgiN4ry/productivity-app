@@ -47,6 +47,8 @@ import com.example.productivity.ui.rememberNotificationPermissionRequest
 import com.example.productivity.ui.tasks.TaskRoutes
 import com.example.productivity.ui.tasks.taskGraph
 import com.example.productivity.ui.theme.GruvBg0
+import com.example.productivity.ui.theme.GruvboxTheme
+import androidx.compose.ui.platform.LocalContext
 import com.example.productivity.ui.theme.GruvFg0
 import com.example.productivity.ui.theme.GruvFg3
 import com.example.productivity.ui.theme.PomodoroInk
@@ -143,7 +145,7 @@ fun MainAppScreen(openRequest: OpenRequest? = null) {
         destination?.hierarchy?.any { it.route == screen.route } == true
     } ?: Screen.Pomodoro
     /** The screens styled after the Task List design: dark Gruvbox, navbar included. */
-    val onGruvbox = activeScreen == Screen.TaskList || activeScreen == Screen.HabitTracker
+    val onGruvbox = activeScreen == Screen.TaskList || activeScreen == Screen.HabitTracker || activeScreen == Screen.Settings
     // Task detail is full-screen, as in the design.
     val showNavbar = destination?.route != TaskRoutes.DETAIL && destination?.route != HabitRoutes.DETAIL
 
@@ -292,7 +294,8 @@ fun MainAppScreen(openRequest: OpenRequest? = null) {
                 showPomodoro()
             })
             composable(Screen.Settings.route) {
-                SettingsScreen()
+                val app = LocalContext.current.applicationContext as ProductivityApp
+                GruvboxTheme { SettingsScreen(app.container.dataBackup) }
             }
         }
     }

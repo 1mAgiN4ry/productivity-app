@@ -48,8 +48,9 @@ sealed class Screen(
         route = "settings",
         title = "Settings",
         icon = Icons.Filled.Settings,
-        lightColor = Color(0xFFF3E5F5), // Soft purple tint
-        darkColor = Color(0xFF311E3B),
+        // Dark Gruvbox, matching the Task List.
+        lightColor = GruvBg0,
+        darkColor = GruvBg0,
     )
 
     companion object {

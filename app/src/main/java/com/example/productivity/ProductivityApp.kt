@@ -6,6 +6,7 @@ import android.content.pm.ApplicationInfo
 import com.example.productivity.alerts.HabitNotifier
 import com.example.productivity.alerts.TaskNotifier
 import com.example.productivity.data.AppDatabase
+import com.example.productivity.data.DataBackup
 import com.example.productivity.data.dateChanges
 import com.example.productivity.data.habits.HabitRepository
 import com.example.productivity.data.habits.HabitSampleData
@@ -44,6 +45,7 @@ class AppContainer(context: Context) {
     val taskFilter = TaskFilterStore(context.getSharedPreferences("tasks", Context.MODE_PRIVATE))
 
     val habitRepository = HabitRepository(database, dateChanges = dateChanges)
+    val dataBackup = DataBackup(context, database)
     val habitUndo = HabitUndo()
 
     val taskNotifier = TaskNotifier(context, taskRepository, dateChanges, appScope)

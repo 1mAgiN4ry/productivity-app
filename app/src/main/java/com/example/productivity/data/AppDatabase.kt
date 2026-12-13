@@ -30,7 +30,7 @@ import com.example.productivity.data.tasks.TaskEntity
         HabitCheck::class,
         HabitSkip::class,
     ],
-    version = 6,
+    version = AppDatabase.VERSION,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 1, to = 2), // Adds the habit tables.
@@ -53,5 +53,8 @@ abstract class AppDatabase : RoomDatabase() {
                 .build()
 
         const val NAME = "productivity.db"
+
+        /** Bump with each schema change (and add its migration). */
+        const val VERSION = 6
     }
 }
