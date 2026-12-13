@@ -85,11 +85,15 @@ class MainActivity : ComponentActivity() {
     private fun handle(intent: Intent?) {
         val taskId = intent?.getLongExtra(EXTRA_OPEN_TASK, -1L) ?: -1L
         val habitId = intent?.getLongExtra(EXTRA_OPEN_HABIT, -1L) ?: -1L
+        val focusOn = intent?.getLongExtra(EXTRA_START_POMODORO_TASK, -1L) ?: -1L
         openRequest = when {
+            focusOn >= 0 -> OpenRequest(OpenTarget.StartPomodoro(focusOn))
             taskId >= 0 -> OpenRequest(OpenTarget.Task(taskId))
             habitId >= 0 -> OpenRequest(OpenTarget.Habit(habitId))
             intent?.getBooleanExtra(EXTRA_OPEN_POMODORO, false) == true -> OpenRequest(OpenTarget.Pomodoro)
             intent?.getBooleanExtra(EXTRA_OPEN_HABITS, false) == true -> OpenRequest(OpenTarget.Habits)
+            intent?.getBooleanExtra(EXTRA_NEW_TASK, false) == true -> OpenRequest(OpenTarget.NewTask)
+            intent?.getBooleanExtra(EXTRA_OPEN_TASKS, false) == true -> OpenRequest(OpenTarget.Tasks)
             else -> return
         }
     }
@@ -99,6 +103,10 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_OPEN_TASK = "open_task"
         const val EXTRA_OPEN_HABIT = "open_habit"
         const val EXTRA_OPEN_HABITS = "open_habits"
+        const val EXTRA_OPEN_TASKS = "open_tasks"
+        const val EXTRA_NEW_TASK = "new_task"
+        /** A task id: link it to the timer, start a focus session if idle, and show the Pomodoro. */
+        const val EXTRA_START_POMODORO_TASK = "start_pomodoro_task"
     }
 }
 
@@ -107,6 +115,9 @@ sealed interface OpenTarget {
     data class Task(val id: Long) : OpenTarget
     data class Habit(val id: Long) : OpenTarget
     data object Habits : OpenTarget
+    data object Tasks : OpenTarget
+    data object NewTask : OpenTarget
+    data class StartPomodoro(val taskId: Long) : OpenTarget
 }
 
 /** Not a data class: tapping the same notification twice is two requests. */
@@ -139,7 +150,16 @@ fun MainAppScreen(openRequest: OpenRequest? = null) {
                 showTab(Screen.HabitTracker)
                 navController.navigate(HabitRoutes.habit(target.id)) { launchSingleTop = true }
             }
-            null -> Unit
+            OpenTarget.Tasks, OpenTarget.NewTask -> {
+                showTab(Screen.TaskList)
+                // Back to the list from a group or a task.
+                navController.popBackStack(TaskRoutes.ALL, inclusive = false)
+                if (target == OpenTarget.NewTask) {
+                    runCatching { navController.getBackStackEntry(TaskRoutes.ALL) }.getOrNull()
+                        ?.savedStateHandle?.set(TaskRoutes.NEW_TASK_REQUEST, true)
+                }
+            }
+            is OpenTarget.StartPomodoro, null -> Unit // Below, once the timer is at hand.
         }
     }
     val navBackStackEntry by navController.currentBackStackEntryAsState()
@@ -160,6 +180,13 @@ fun MainAppScreen(openRequest: OpenRequest? = null) {
     val pomodoro: PomodoroViewModel = viewModel()
     val onPomodoro = activeScreen == Screen.Pomodoro
     val askForNotifications = rememberNotificationPermissionRequest()
+    LaunchedEffect(openRequest) {
+        val target = openRequest?.target as? OpenTarget.StartPomodoro ?: return@LaunchedEffect
+        // As the ▶ on a Task List row does.
+        askForNotifications()
+        pomodoro.startOn(target.taskId)
+        showPomodoro()
+    }
 
     val targetColor = when {
         onPomodoro -> pomodoro.state.mode.color

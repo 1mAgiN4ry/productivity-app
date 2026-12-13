@@ -1,5 +1,7 @@
 package com.example.productivity.ui.tasks
 
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
@@ -18,6 +20,9 @@ object TaskRoutes {
     const val GROUP = "tasks/group/{groupId}"
     const val DETAIL = "tasks/task/{taskId}"
 
+    /** Set on the All view's back stack entry to open its New sheet (from the widget's +). */
+    const val NEW_TASK_REQUEST = "new_task_request"
+
     fun group(id: Long) = "tasks/group/$id"
     fun task(id: Long) = "tasks/task/$id"
 }
@@ -25,12 +30,15 @@ object TaskRoutes {
 /** [onStartPomodoro] gets a task id from a ▶ button or a task's "Start pomodoro". */
 fun NavGraphBuilder.taskGraph(nav: NavController, onStartPomodoro: (Long) -> Unit) {
     navigation(startDestination = TaskRoutes.ALL, route = TaskRoutes.GRAPH) {
-        composable(TaskRoutes.ALL) {
+        composable(TaskRoutes.ALL) { entry ->
             val c = container()
             val vm = viewModel { TaskListViewModel(c.taskRepository, c.taskUndo, c.appScope, groupId = null, c.taskFilter) }
+            val newTask by entry.savedStateHandle.getStateFlow(TaskRoutes.NEW_TASK_REQUEST, false).collectAsState()
             GruvboxTheme {
                 AllTasksScreen(
                     vm = vm,
+                    newTaskRequested = newTask,
+                    onNewTaskShown = { entry.savedStateHandle[TaskRoutes.NEW_TASK_REQUEST] = false },
                     onOpenTask = { nav.navigate(TaskRoutes.task(it)) },
                     onOpenGroup = { nav.navigate(TaskRoutes.group(it)) },
                     onStartPomodoro = onStartPomodoro,

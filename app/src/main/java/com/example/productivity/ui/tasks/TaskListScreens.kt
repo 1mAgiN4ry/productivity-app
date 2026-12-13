@@ -124,11 +124,20 @@ fun AllTasksScreen(
     onOpenTask: (Long) -> Unit,
     onOpenGroup: (Long) -> Unit,
     onStartPomodoro: (Long) -> Unit = {},
+    /** The widget's + asked for the New sheet; [onNewTaskShown] once it's open. */
+    newTaskRequested: Boolean = false,
+    onNewTaskShown: () -> Unit = {},
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     var creating by rememberSaveable { mutableStateOf(false) }
     var filtering by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(newTaskRequested) {
+        if (newTaskRequested) {
+            creating = true
+            onNewTaskShown()
+        }
+    }
     UndoChangeEffect(vm, snackbar)
     UndoDoneEffect(vm, snackbar)
     LaunchedEffect(vm) { vm.messages.collect { snackbar.showSnackbar(it) } }
