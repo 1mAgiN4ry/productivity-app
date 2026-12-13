@@ -1,7 +1,11 @@
 package com.example.productivity.widget
 
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -52,6 +56,7 @@ import com.example.productivity.ui.theme.GruvBg0
 import com.example.productivity.ui.theme.GruvFg0
 import com.example.productivity.ui.theme.GruvFg3
 import com.example.productivity.ui.theme.GruvYellow
+import java.time.ZonedDateTime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -83,12 +88,67 @@ class HabitWidget : GlanceAppWidget() {
                     if (placed.isNotEmpty()) HabitWidget().updateAll(context)
                 }
             }
+            scope.launch {
+                // Placed before this version, or the alarm was lost (e.g. the app was force-stopped).
+                val placed = GlanceAppWidgetManager(context).getGlanceIds(HabitWidget::class.java)
+                if (placed.isNotEmpty()) HabitWidgetReceiver.scheduleNewDay(context)
+            }
         }
     }
 }
 
 class HabitWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = HabitWidget()
+
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != ACTION_NEW_DAY) return super.onReceive(context, intent)
+        val pending = goAsync()
+        (context.applicationContext as ProductivityApp).container.appScope.launch {
+            try {
+                HabitWidget().updateAll(context)
+                scheduleNewDay(context)
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+
+    /** Also sent after a reboot, so the alarm survives one. */
+    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        super.onUpdate(context, appWidgetManager, appWidgetIds)
+        scheduleNewDay(context)
+    }
+
+    override fun onDisabled(context: Context) {
+        super.onDisabled(context)
+        context.getSystemService(AlarmManager::class.java).cancel(newDayIntent(context))
+    }
+
+    companion object {
+        private const val ACTION_NEW_DAY = "com.example.productivity.widget.NEW_DAY"
+
+        /**
+         * Wakes the widget just after midnight, so it shows the new day's habits even when the
+         * app isn't running. Each one sets the next.
+         */
+        fun scheduleNewDay(context: Context, now: ZonedDateTime = ZonedDateTime.now()) {
+            val next = now.toLocalDate().plusDays(1).atStartOfDay(now.zone).plusSeconds(5).toInstant().toEpochMilli()
+            val alarms = context.getSystemService(AlarmManager::class.java)
+            val intent = newDayIntent(context)
+            if (Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms()) {
+                alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, intent)
+            } else {
+                alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, intent)
+            }
+        }
+
+        private fun newDayIntent(context: Context): PendingIntent = PendingIntent.getBroadcast(
+            context,
+            0,
+            Intent(context, HabitWidgetReceiver::class.java).setAction(ACTION_NEW_DAY),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+    }
 }
 
 /** Ticks or unticks a checkpoint for today. */
@@ -107,12 +167,12 @@ private val DoneKey = ActionParameters.Key<Boolean>("done")
 
 private fun repo(context: Context) = (context.applicationContext as ProductivityApp).container.habitRepository
 
-private fun List<HabitStatus>.dueToday() = filter { it.isDue && !it.skipped }
+internal fun List<HabitStatus>.dueToday() = filter { it.isDue && !it.skipped }
 
 private fun color(color: Color) = ColorProvider(color)
 
 @Composable
-private fun WidgetContent(context: Context, habits: List<HabitStatus>) {
+internal fun WidgetContent(context: Context, habits: List<HabitStatus>) {
     Column(
         modifier = GlanceModifier
             .fillMaxSize()

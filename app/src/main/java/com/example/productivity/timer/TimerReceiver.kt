@@ -26,7 +26,7 @@ class TimerReceiver : BroadcastReceiver() {
                 val pending = goAsync()
                 container.appScope.launch {
                     try {
-                        if (checkpointId >= 0) container.habitRepository.setTick(checkpointId, date, true)
+                        if (checkpointId >= 0) container.habitRepository.tickFromFocus(checkpointId, date)
                         withContext(Dispatchers.Main) { timer.clearHabitMark() }
                     } finally {
                         pending.finish()

@@ -145,8 +145,9 @@ class PomodoroTimer(
         val titles = linked.taskId?.let(taskTitle) ?: linked.checkpointId?.let(habitTitle) ?: return
         following = scope.launch {
             titles.collect { title ->
-                // Deleted: keep the words, drop the link.
+                // Deleted: keep the words, drop the link, and stop offering to tick it.
                 task = if (title == null) task.copy(taskId = null, checkpointId = null) else task.copy(title = title)
+                if (title == null && linked.checkpointId != null && habitMark?.checkpointId == linked.checkpointId) habitMark = null
                 save()
                 if (title == null) following?.cancel()
             }

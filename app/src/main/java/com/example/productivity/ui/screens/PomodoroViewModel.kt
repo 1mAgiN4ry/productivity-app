@@ -67,7 +67,7 @@ class PomodoroViewModel(
     fun markHabitDone() {
         val mark = timer.habitMark ?: return
         timer.clearHabitMark()
-        writes.launch { habits.setTick(mark.checkpointId, mark.date, true) }
+        writes.launch { habits.tickFromFocus(mark.checkpointId, mark.date) }
     }
 
     fun dismissHabitMark() = timer.clearHabitMark()

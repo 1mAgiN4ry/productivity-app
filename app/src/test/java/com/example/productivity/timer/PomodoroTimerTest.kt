@@ -152,6 +152,19 @@ class PomodoroTimerTest {
         assertEquals(PomodoroTask("Read"), timer.task)
     }
 
+    @Test
+    fun `the offer to tick a habit goes once its checkpoint is gone`() {
+        val titles = MutableStateFlow<String?>("Read")
+        val timer = timer(habitTitle = { titles })
+        timer.startOnHabit(3)
+        clock += PomodoroMode.Focus.durationMillis
+        timer.checkFinished()
+        assertEquals(3L, timer.habitMark?.checkpointId)
+        titles.value = null
+        assertNull(timer.habitMark)
+        assertNull(store.saved!!.habitMark)
+    }
+
     private class FakeStore : TimerStore {
         var saved: TimerStore.Saved? = null
         override fun load() = saved

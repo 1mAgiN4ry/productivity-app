@@ -302,6 +302,18 @@ class HabitRepository(
             checkpointLabel(habit, checkpoint, several)
         }.distinctUntilChanged()
 
+    /**
+     * "Mark done" after a focus session: ticks [checkpointId] for [date] unless, meanwhile, the
+     * checkpoint was removed or its habit archived or deleted. Returns whether it ticked.
+     */
+    suspend fun tickFromFocus(checkpointId: Long, date: LocalDate): Boolean = db.withTransaction {
+        val checkpoint = dao.getCheckpoint(checkpointId) ?: return@withTransaction false
+        val habit = dao.getHabit(checkpoint.habitId) ?: return@withTransaction false
+        if (habit.archivedOn != null || !checkpoint.activeOn(date)) return@withTransaction false
+        setTick(checkpointId, date, true)
+        true
+    }
+
     /** Takes a habit off the list from today, and stops its reminders. */
     suspend fun archiveHabit(id: Long) = dao.setArchived(id, today())
 

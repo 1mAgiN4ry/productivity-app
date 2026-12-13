@@ -9,12 +9,14 @@ import java.time.DayOfWeek
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneOffset
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -260,5 +262,34 @@ class HabitRepositoryTest {
         repo.unarchiveHabit(id)
         assertTrue(db.habitDao().getSkips(id).isEmpty())
         assertEquals(listOf(id), repo.habits.first().map { it.habit.id })
+    }
+
+    @Test
+    fun archivedHabitsHaveNoRemindersUntilTheyreBack() = runBlocking<Unit> {
+        val id = repo.createHabit("Stretch")
+        repo.setReminder(only(id), LocalTime.of(23, 59))
+        assertNotNull(nextHabitAlertTime(repo.histories.first(), now, ZoneOffset.UTC))
+        repo.archiveHabit(id)
+        assertNull(nextHabitAlertTime(repo.histories.first(), now, ZoneOffset.UTC))
+        repo.unarchiveHabit(id)
+        assertNotNull(nextHabitAlertTime(repo.histories.first(), now, ZoneOffset.UTC))
+    }
+
+    @Test
+    fun markingAFocusSessionDoneSkipsRemovedOrArchivedHabits() = runBlocking<Unit> {
+        val teeth = repo.createHabit("Teeth")
+        val floss = repo.addCheckpoint(teeth, "Floss")
+        repo.removeCheckpoint(floss)
+        assertFalse(repo.tickFromFocus(floss, today))
+
+        val read = repo.createHabit("Read")
+        repo.archiveHabit(read)
+        assertFalse(repo.tickFromFocus(only(read), today))
+        assertTrue(db.habitDao().getChecks(read).isEmpty())
+
+        repo.unarchiveHabit(read)
+        assertTrue(repo.tickFromFocus(only(read), today))
+        assertEquals(listOf(today), db.habitDao().getChecks(read).map { it.date })
+        assertFalse(repo.tickFromFocus(12345, today))
     }
 }
