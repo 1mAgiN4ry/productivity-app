@@ -29,8 +29,10 @@ class PomodoroTimerTest {
 
     private val day = LocalDate.of(2026, 12, 12)
 
+    private val settings = MutableStateFlow(PomodoroSettings())
+
     private fun timer(habitTitle: (Long) -> Flow<String?> = { emptyFlow() }) =
-        PomodoroTimer(scope, { emptyFlow() }, store, effects, now = { clock }, habitTitle = habitTitle, today = { day })
+        PomodoroTimer(scope, { emptyFlow() }, store, effects, now = { clock }, habitTitle = habitTitle, today = { day }, settings = settings)
 
     private fun running(mode: PomodoroMode, endsAt: Long) = TimerStore.Saved(
         PomodoroState(mode, session = 2, status = TimerStatus.Running),
@@ -77,7 +79,7 @@ class PomodoroTimerTest {
 
         val saved = store.saved!!.state
         assertEquals(TimerStatus.Paused, saved.status)
-        assertEquals(PomodoroMode.Focus.durationMillis - 10_000, saved.remainingMillis)
+        assertEquals(PomodoroSettings().durationMillis(PomodoroMode.Focus) - 10_000, saved.remainingMillis)
         assertEquals(TimerStatus.Paused, effects.updates.last().status)
     }
 
@@ -86,7 +88,7 @@ class PomodoroTimerTest {
         val timer = timer()
         timer.start()
 
-        clock += PomodoroMode.Focus.durationMillis - 1
+        clock += PomodoroSettings().durationMillis(PomodoroMode.Focus) - 1
         timer.checkFinished()
         assertEquals(TimerStatus.Running, timer.state.status)
 
@@ -114,7 +116,7 @@ class PomodoroTimerTest {
         assertEquals(PomodoroTask("Teeth · Floss", checkpointId = 42), timer.task)
         assertEquals(PomodoroMode.Focus, timer.state.mode)
 
-        clock += PomodoroMode.Focus.durationMillis
+        clock += PomodoroSettings().durationMillis(PomodoroMode.Focus)
         timer.checkFinished()
 
         val mark = HabitMark(42, "Teeth · Floss", day)
@@ -131,7 +133,7 @@ class PomodoroTimerTest {
     fun `a break ending or a task session ending offers no habit`() {
         val timer = timer()
         timer.startOn(7)
-        clock += PomodoroMode.Focus.durationMillis
+        clock += PomodoroSettings().durationMillis(PomodoroMode.Focus)
         timer.checkFinished()
         assertNull(timer.habitMark)
         assertEquals(listOf<HabitMark?>(null), effects.marks)
@@ -157,12 +159,62 @@ class PomodoroTimerTest {
         val titles = MutableStateFlow<String?>("Read")
         val timer = timer(habitTitle = { titles })
         timer.startOnHabit(3)
-        clock += PomodoroMode.Focus.durationMillis
+        clock += PomodoroSettings().durationMillis(PomodoroMode.Focus)
         timer.checkFinished()
         assertEquals(3L, timer.habitMark?.checkpointId)
         titles.value = null
         assertNull(timer.habitMark)
         assertNull(store.saved!!.habitMark)
+    }
+
+    @Test
+    fun `new session lengths reach a ready timer at once`() {
+        val timer = timer()
+        settings.value = PomodoroSettings(focusMinutes = 50)
+        assertEquals(50 * 60_000L, timer.state.remainingMillis)
+        assertEquals(TimerStatus.Ready, timer.state.status)
+    }
+
+    @Test
+    fun `a running session keeps its length, and the change applies from the next one`() {
+        val timer = timer()
+        timer.start()
+        settings.value = PomodoroSettings(focusMinutes = 50, shortBreakMinutes = 10)
+        assertEquals(PomodoroSettings().durationMillis(PomodoroMode.Focus), timer.state.durationMillis)
+
+        clock += PomodoroSettings().durationMillis(PomodoroMode.Focus)
+        timer.checkFinished()
+        assertEquals(PomodoroMode.ShortBreak, timer.state.mode)
+        assertEquals(10 * 60_000L, timer.state.remainingMillis)
+    }
+
+    @Test
+    fun `fewer sessions per cycle bring a ready timer's session back within it`() {
+        store.saved = TimerStore.Saved(PomodoroState(PomodoroMode.Focus, session = 4), 0, PomodoroTask())
+        val timer = timer()
+        settings.value = PomodoroSettings(sessionsPerCycle = 2)
+        assertEquals(2, timer.state.session)
+    }
+
+    @Test
+    fun `with auto-start on, the next session starts by itself`() {
+        settings.value = PomodoroSettings(autoStart = true)
+        val timer = timer()
+        timer.start()
+        clock += PomodoroSettings().durationMillis(PomodoroMode.Focus)
+        timer.checkFinished()
+
+        assertEquals(PomodoroMode.ShortBreak, timer.state.mode)
+        assertEquals(TimerStatus.Running, timer.state.status)
+        assertEquals(clock + PomodoroSettings().durationMillis(PomodoroMode.ShortBreak), timer.endsAt)
+        assertEquals(listOf(PomodoroMode.Focus), effects.finished)
+    }
+
+    @Test
+    fun `auto-start doesn't start a break for a session that ended long ago`() {
+        settings.value = PomodoroSettings(autoStart = true)
+        store.saved = running(PomodoroMode.Focus, endsAt = clock - 3_600_000)
+        assertEquals(TimerStatus.Ready, timer().state.status)
     }
 
     private class FakeStore : TimerStore {

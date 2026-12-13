@@ -6,6 +6,7 @@ import android.content.pm.ApplicationInfo
 import com.example.productivity.alerts.HabitNotifier
 import com.example.productivity.alerts.TaskNotifier
 import com.example.productivity.data.AppDatabase
+import com.example.productivity.data.AppSettings
 import com.example.productivity.data.DataBackup
 import com.example.productivity.data.dateChanges
 import com.example.productivity.data.habits.HabitRepository
@@ -40,6 +41,9 @@ class AppContainer(context: Context) {
     /** Date, time and time zone change broadcasts, shared by everything that needs them. */
     private val dateChanges = context.dateChanges().shareIn(appScope, SharingStarted.WhileSubscribed())
 
+    /** The choices made in Settings. */
+    val settings = AppSettings(context.getSharedPreferences("settings", Context.MODE_PRIVATE))
+
     val taskRepository = TaskRepository(database, dateChanges = dateChanges)
     val taskUndo = TaskUndo()
     val taskFilter = TaskFilterStore(context.getSharedPreferences("tasks", Context.MODE_PRIVATE))
@@ -57,7 +61,8 @@ class AppContainer(context: Context) {
         taskTitle = { id -> taskRepository.observeTask(id).map { it?.task?.title } },
         habitTitle = habitRepository::checkpointLabel,
         store = PrefsTimerStore(context),
-        effects = AndroidTimerEffects(context),
+        effects = AndroidTimerEffects(context, chimeOn = { settings.pomodoro.value.chime }),
+        settings = settings.pomodoro,
     )
 }
 

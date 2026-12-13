@@ -11,7 +11,11 @@ import com.example.productivity.ui.screens.PomodoroMode
 import com.example.productivity.ui.screens.PomodoroState
 import com.example.productivity.ui.screens.TimerStatus
 
-class AndroidTimerEffects(private val context: Context) : TimerEffects {
+class AndroidTimerEffects(
+    private val context: Context,
+    /** Whether Settings wants the in-app chime. */
+    private val chimeOn: () -> Boolean = { true },
+) : TimerEffects {
 
     private val alarms = context.getSystemService(AlarmManager::class.java)
 
@@ -27,8 +31,11 @@ class AndroidTimerEffects(private val context: Context) : TimerEffects {
 
     override fun finished(ended: PomodoroMode, next: PomodoroState, habitMark: HabitMark?) {
         // In the app, the chime is enough (the Pomodoro screen offers to tick a habit);
-        // elsewhere, a notification says what just ended.
-        if (appVisible() || !TimerNotifications.canPost(context)) {
+        // elsewhere, a notification says what just ended. Without notifications, the chime is
+        // the only alert left, so it plays whatever Settings says.
+        if (appVisible()) {
+            if (chimeOn()) chime()
+        } else if (!TimerNotifications.canPost(context)) {
             chime()
         } else {
             TimerNotifications.showDone(context, ended, next, habitMark)

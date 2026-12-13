@@ -13,6 +13,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import java.time.LocalDate
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
@@ -43,8 +45,13 @@ class PomodoroTimer(
     private val today: () -> LocalDate = LocalDate::now,
     /** A habit checkpoint's current label (e.g. "Teeth · Floss"), or null once it's gone. */
     private val habitTitle: (Long) -> Flow<String?> = { flowOf(null) },
+    /**
+     * Session lengths and the rest, from Settings. A change reaches a timer that's ready; one
+     * running or paused keeps its length, and the change applies from the next session.
+     */
+    val settings: StateFlow<PomodoroSettings> = MutableStateFlow(PomodoroSettings()),
 ) {
-    var state by mutableStateOf(PomodoroState())
+    var state by mutableStateOf(PomodoroState.ready(PomodoroMode.Focus, 1, settings.value))
         private set
 
     var task by mutableStateOf(PomodoroTask())
@@ -65,16 +72,25 @@ class PomodoroTimer(
 
     init {
         restore()
+        scope.launch {
+            settings.collect { new ->
+                if (state.status != TimerStatus.Ready) return@collect
+                val session = state.session.coerceAtMost(new.sessionsPerCycle)
+                if (state.durationMillis != new.durationMillis(state.mode) || session != state.session) {
+                    change(PomodoroState.ready(state.mode, session, new))
+                }
+            }
+        }
     }
 
     /** Switching to a different mode resets the timer; re-picking the current one does nothing. */
     fun selectMode(mode: PomodoroMode) {
         if (mode == state.mode) return
-        change(PomodoroState(mode = mode, session = state.session))
+        change(PomodoroState.ready(mode, state.session, settings.value))
     }
 
     /** Back to a full, stopped timer for the current mode and session. */
-    fun reset() = change(PomodoroState(mode = state.mode, session = state.session))
+    fun reset() = change(PomodoroState.ready(state.mode, state.session, settings.value))
 
     fun toggle() = if (state.status == TimerStatus.Running) pause() else start()
 
@@ -182,7 +198,10 @@ class PomodoroTimer(
         val ended = state.mode
         val checkpointId = task.checkpointId
         if (ended == PomodoroMode.Focus && checkpointId != null) habitMark = HabitMark(checkpointId, task.title, today())
-        change(state.next())
+        change(state.next(settings.value))
+        // Not after a session that ran out long ago while the process was dead: that one
+        // would start a break nobody is around for.
+        if (alert && settings.value.autoStart) start()
         if (alert) effects.finished(ended, state, habitMark.takeIf { ended == PomodoroMode.Focus })
     }
 

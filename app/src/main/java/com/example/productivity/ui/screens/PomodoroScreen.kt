@@ -95,6 +95,7 @@ fun PomodoroScreen(
     onStartPause: () -> Unit,
     onReset: () -> Unit,
     modifier: Modifier = Modifier,
+    sessionsPerCycle: Int = 4,
     taskTitle: String = "",
     onTaskTyped: (String) -> Unit = {},
     taskChoices: List<TaskChoice> = emptyList(),
@@ -145,7 +146,7 @@ fun PomodoroScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(56.dp),
                 ) {
-                    TimerDial(state = state)
+                    TimerDial(state = state, sessionsPerCycle = sessionsPerCycle)
                     Box(contentAlignment = Alignment.TopCenter) {
                         StartButton(
                             label = when (state.status) {
@@ -392,6 +393,7 @@ private fun PickerRow(
 @Composable
 private fun TimerDial(
     state: PomodoroState,
+    sessionsPerCycle: Int,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier.size(300.dp), contentAlignment = Alignment.Center) {
@@ -412,7 +414,7 @@ private fun TimerDial(
             // One segment per minute, separated by gaps of 0.4% of the circumference,
             // with a gap centred at 12 o'clock. As time runs down the ring empties
             // anticlockwise back towards the top.
-            val segments = state.mode.durationMinutes
+            val segments = state.durationMinutes
             val step = 360f / segments
             val gap = 360f * 0.004f
             val filledTo = state.progress * 360f
@@ -456,7 +458,7 @@ private fun TimerDial(
                     letterSpacing = (-0.02).em,
                 ),
             )
-            SessionDots(current = state.session, total = SESSIONS_PER_CYCLE)
+            SessionDots(current = state.session, total = maxOf(sessionsPerCycle, state.session))
         }
     }
 }

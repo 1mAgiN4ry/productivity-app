@@ -3,13 +3,9 @@ package com.example.productivity.ui.screens
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -19,6 +15,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,20 +26,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import android.net.Uri
+import com.example.productivity.data.AppSettings
 import com.example.productivity.data.DataBackup
+import com.example.productivity.timer.PomodoroSettings
 import com.example.productivity.ui.components.AppSnackbar
 import com.example.productivity.ui.components.InfoNote
-import com.example.productivity.ui.components.SectionLabel
-import com.example.productivity.ui.components.bottomRule
 import com.example.productivity.ui.components.dmSans
 import com.example.productivity.ui.theme.GruvBg0
 import com.example.productivity.ui.theme.GruvBg1
-import com.example.productivity.ui.theme.GruvBg2
-import com.example.productivity.ui.theme.GruvFg3
 import com.example.productivity.ui.theme.GruvRed
 import java.time.Instant
 import java.time.LocalDate
@@ -51,11 +45,11 @@ import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.launch
 
 /**
- * Settings: for now, the user's data. The app is fully local, so backups are files the user
- * exports and keeps where they like.
+ * Settings: the Pomodoro's sessions, and the user's data. The app is fully local, so backups are
+ * files the user exports and keeps where they like.
  */
 @Composable
-fun SettingsScreen(backup: DataBackup, modifier: Modifier = Modifier) {
+fun SettingsScreen(backup: DataBackup, settings: AppSettings, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
@@ -91,9 +85,10 @@ fun SettingsScreen(backup: DataBackup, modifier: Modifier = Modifier) {
             Text(
                 "Settings",
                 style = dmSans(34, FontWeight.Bold),
-                modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 40.dp, bottom = 24.dp),
+                modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 40.dp, bottom = 0.dp),
             )
-            Column(Modifier.padding(horizontal = 24.dp)) { SectionLabel("Your data") }
+            PomodoroSettingsSection(settings)
+            SettingsSection("Your data")
             SettingRow("Export data", "Save your habits and tasks to a file", enabled = !working) {
                 exportTo.launch("productivity-backup-${LocalDate.now()}.db")
             }
@@ -153,22 +148,6 @@ fun SettingsScreen(backup: DataBackup, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun SettingRow(title: String, detail: String, enabled: Boolean, onClick: () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 64.dp)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .bottomRule(GruvBg2)
-            .padding(horizontal = 24.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Text(title, style = dmSans(16, FontWeight.Medium))
-        Text(detail, style = dmSans(13, color = GruvFg3, lineHeight = 18))
-    }
-}
-
-@Composable
 private fun ConfirmDialog(title: String, text: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -178,4 +157,34 @@ private fun ConfirmDialog(title: String, text: String, confirm: String, onConfir
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
         containerColor = GruvBg1,
     )
+}
+
+@Composable
+private fun PomodoroSettingsSection(settings: AppSettings) {
+    val pomodoro by settings.pomodoro.collectAsState()
+    fun set(new: PomodoroSettings) = settings.setPomodoro(new)
+    val minutes = { n: Int -> "$n min" }
+    SettingsSection("Pomodoro")
+    StepperRow("Focus", pomodoro.focusMinutes, PomodoroSettings.FOCUS_MINUTES, minutes) {
+        set(pomodoro.copy(focusMinutes = it))
+    }
+    StepperRow("Short break", pomodoro.shortBreakMinutes, PomodoroSettings.BREAK_MINUTES, minutes) {
+        set(pomodoro.copy(shortBreakMinutes = it))
+    }
+    StepperRow("Long break", pomodoro.longBreakMinutes, PomodoroSettings.BREAK_MINUTES, minutes) {
+        set(pomodoro.copy(longBreakMinutes = it))
+    }
+    StepperRow("Sessions before a long break", pomodoro.sessionsPerCycle, PomodoroSettings.SESSIONS, { "$it" }) {
+        set(pomodoro.copy(sessionsPerCycle = it))
+    }
+    ToggleRow(
+        "Start the next session automatically",
+        "Breaks and focus sessions follow on without pressing Start",
+        pomodoro.autoStart,
+    ) { set(pomodoro.copy(autoStart = it)) }
+    ToggleRow(
+        "Chime in the app",
+        "Play a sound when a session ends while the app is open",
+        pomodoro.chime,
+    ) { set(pomodoro.copy(chime = it)) }
 }

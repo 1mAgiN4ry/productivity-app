@@ -17,7 +17,6 @@ import com.example.productivity.MainActivity
 import com.example.productivity.R
 import com.example.productivity.ui.screens.PomodoroMode
 import com.example.productivity.ui.screens.PomodoroState
-import com.example.productivity.ui.screens.SESSIONS_PER_CYCLE
 import com.example.productivity.ui.screens.TimerStatus
 import com.example.productivity.ui.screens.formatTime
 
@@ -57,6 +56,7 @@ object TimerNotifications {
         val endsAt: Long,
         val pausedMillis: Long,
         val task: String,
+        val sessionsPerCycle: Int,
     )
 
     fun content(timer: PomodoroTimer): Content {
@@ -68,6 +68,7 @@ object TimerNotifications {
             endsAt = if (running) timer.endsAt else 0,
             pausedMillis = if (running) 0 else timer.state.remainingMillis,
             task = timer.task.title,
+            sessionsPerCycle = timer.settings.value.sessionsPerCycle,
         )
     }
 
@@ -93,7 +94,7 @@ object TimerNotifications {
                 .setChronometerCountDown(true)
                 .setShowWhen(true)
                 .setWhen(System.currentTimeMillis() + untilEnd)
-                .setContentText("Session ${content.session} of $SESSIONS_PER_CYCLE")
+                .setContentText("Session ${content.session} of ${content.sessionsPerCycle}")
                 .addAction(0, "Pause", action(context, TimerReceiver.ACTION_PAUSE))
         } else {
             val seconds = (content.pausedMillis + 999) / 1000
@@ -116,8 +117,10 @@ object TimerNotifications {
         val title = if (ended == PomodoroMode.Focus) "Focus session complete" else "Break's over"
         val text = when {
             habitMark != null -> "Mark “${habitMark.title}” done?"
+            next.status == TimerStatus.Running && next.mode == PomodoroMode.Focus -> "Focus session ${next.session} has started"
+            next.status == TimerStatus.Running -> "Your ${next.durationMinutes}-minute ${next.mode.label.lowercase()} has started"
             next.mode == PomodoroMode.Focus -> "Ready for focus session ${next.session}"
-            else -> "Time for a ${next.mode.durationMinutes}-minute ${next.mode.label.lowercase()}"
+            else -> "Time for a ${next.durationMinutes}-minute ${next.mode.label.lowercase()}"
         }
         val builder = NotificationCompat.Builder(context, CHANNEL_DONE)
             .setSmallIcon(R.drawable.ic_timer)

@@ -33,6 +33,7 @@ class PrefsTimerStore(private val context: Context) : TimerStore {
             putString(MODE, saved.state.mode.name)
             putInt(SESSION, saved.state.session)
             putString(STATUS, saved.state.status.name)
+            putLong(DURATION, saved.state.durationMillis)
             putLong(REMAINING, saved.state.remainingMillis)
             putLong(ENDS_AT, saved.endsAt)
             // elapsedRealtime restarts at boot; the wall clock is the fallback across a reboot.
@@ -67,8 +68,9 @@ class PrefsTimerStore(private val context: Context) : TimerStore {
             mode = mode,
             session = prefs.getInt(SESSION, 1),
             status = status,
-            remainingMillis = prefs.getLong(REMAINING, mode.durationMillis),
-        )
+            // Saved before session lengths could be changed: the length was the default.
+            durationMillis = prefs.getLong(DURATION, PomodoroSettings().durationMillis(mode)),
+        ).let { it.copy(remainingMillis = prefs.getLong(REMAINING, it.durationMillis)) }
         val task = PomodoroTask(
             title = prefs.getString(TASK_TITLE, "").orEmpty(),
             taskId = if (prefs.contains(TASK_ID)) prefs.getLong(TASK_ID, 0) else null,
@@ -96,6 +98,7 @@ class PrefsTimerStore(private val context: Context) : TimerStore {
         const val MODE = "mode"
         const val SESSION = "session"
         const val STATUS = "status"
+        const val DURATION = "duration"
         const val REMAINING = "remaining"
         const val ENDS_AT = "ends_at"
         const val ENDS_AT_WALL = "ends_at_wall"

@@ -40,6 +40,11 @@ class PomodoroViewModel(
     )
 
     val state: PomodoroState get() = timer.state
+
+    /** Focus sessions before a long break, for the dial's dots. */
+    val sessionsPerCycle: StateFlow<Int> =
+        timer.settings.map { it.sessionsPerCycle }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, timer.settings.value.sessionsPerCycle)
     val task: PomodoroTask get() = timer.task
 
     /** After a focus session on a habit: offer to tick it. */

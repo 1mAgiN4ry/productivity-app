@@ -1,0 +1,53 @@
+package com.example.productivity.data
+
+import android.content.SharedPreferences
+import androidx.core.content.edit
+import com.example.productivity.timer.PomodoroSettings
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/**
+ * The choices made in Settings, remembered across app restarts. Pass null [prefs] to keep them in
+ * memory only (tests).
+ */
+class AppSettings(private val prefs: SharedPreferences?) {
+
+    private val _pomodoro = MutableStateFlow(loadPomodoro())
+    val pomodoro: StateFlow<PomodoroSettings> = _pomodoro.asStateFlow()
+
+    fun setPomodoro(settings: PomodoroSettings) {
+        val new = settings.clamped()
+        _pomodoro.value = new
+        prefs?.edit {
+            putInt(FOCUS, new.focusMinutes)
+            putInt(SHORT_BREAK, new.shortBreakMinutes)
+            putInt(LONG_BREAK, new.longBreakMinutes)
+            putInt(SESSIONS, new.sessionsPerCycle)
+            putBoolean(AUTO_START, new.autoStart)
+            putBoolean(CHIME, new.chime)
+        }
+    }
+
+    private fun loadPomodoro(): PomodoroSettings {
+        val defaults = PomodoroSettings()
+        val prefs = prefs ?: return defaults
+        return PomodoroSettings(
+            focusMinutes = prefs.getInt(FOCUS, defaults.focusMinutes),
+            shortBreakMinutes = prefs.getInt(SHORT_BREAK, defaults.shortBreakMinutes),
+            longBreakMinutes = prefs.getInt(LONG_BREAK, defaults.longBreakMinutes),
+            sessionsPerCycle = prefs.getInt(SESSIONS, defaults.sessionsPerCycle),
+            autoStart = prefs.getBoolean(AUTO_START, defaults.autoStart),
+            chime = prefs.getBoolean(CHIME, defaults.chime),
+        ).clamped()
+    }
+
+    private companion object {
+        const val FOCUS = "pomodoro_focus_minutes"
+        const val SHORT_BREAK = "pomodoro_short_break_minutes"
+        const val LONG_BREAK = "pomodoro_long_break_minutes"
+        const val SESSIONS = "pomodoro_sessions_per_cycle"
+        const val AUTO_START = "pomodoro_auto_start"
+        const val CHIME = "pomodoro_chime"
+    }
+}

@@ -262,8 +262,10 @@ fun MainAppScreen(openRequest: OpenRequest? = null) {
             composable(Screen.Pomodoro.route) {
                 val choices by pomodoro.taskChoices.collectAsStateWithLifecycle()
                 val habitChoices by pomodoro.habitChoices.collectAsStateWithLifecycle()
+                val sessionsPerCycle by pomodoro.sessionsPerCycle.collectAsStateWithLifecycle()
                 PomodoroScreen(
                     state = pomodoro.state,
+                    sessionsPerCycle = sessionsPerCycle,
                     onModeChange = pomodoro::selectMode,
                     onStartPause = {
                         if (pomodoro.state.status != TimerStatus.Running) askForNotifications()
@@ -295,7 +297,7 @@ fun MainAppScreen(openRequest: OpenRequest? = null) {
             })
             composable(Screen.Settings.route) {
                 val app = LocalContext.current.applicationContext as ProductivityApp
-                GruvboxTheme { SettingsScreen(app.container.dataBackup) }
+                GruvboxTheme { SettingsScreen(app.container.dataBackup, app.container.settings) }
             }
         }
     }
