@@ -45,6 +45,16 @@ class AppSettings(private val prefs: SharedPreferences?) {
     /** The week start in force: the chosen one, or else the phone's, read afresh as it can change. */
     fun firstDayOfWeek(): DayOfWeek = _weekStart.value ?: WeekFields.of(Locale.getDefault()).firstDayOfWeek
 
+    private val _lastExport = MutableStateFlow(prefs?.getLong(LAST_EXPORT, 0)?.takeIf { it > 0 })
+
+    /** When the data was last exported (epoch millis), or null if never. */
+    val lastExport: StateFlow<Long?> = _lastExport.asStateFlow()
+
+    fun exported(at: Long = System.currentTimeMillis()) {
+        _lastExport.value = at
+        prefs?.edit { putLong(LAST_EXPORT, at) }
+    }
+
     private fun loadPomodoro(): PomodoroSettings {
         val defaults = PomodoroSettings()
         val prefs = prefs ?: return defaults
@@ -66,5 +76,6 @@ class AppSettings(private val prefs: SharedPreferences?) {
         const val AUTO_START = "pomodoro_auto_start"
         const val CHIME = "pomodoro_chime"
         const val WEEK_START = "week_start"
+        const val LAST_EXPORT = "last_export"
     }
 }

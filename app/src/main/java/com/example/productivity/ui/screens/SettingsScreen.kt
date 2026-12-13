@@ -51,6 +51,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
+import java.time.temporal.ChronoUnit
 import java.time.temporal.WeekFields
 import kotlinx.coroutines.launch
 
@@ -84,7 +85,12 @@ fun SettingsScreen(backup: DataBackup, settings: AppSettings, modifier: Modifier
     }
 
     val exportTo = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
-        if (uri != null) run("Exported your habits and tasks.") { backup.export(uri) }
+        if (uri != null) {
+            run("Exported your habits and tasks.") {
+                backup.export(uri)
+                settings.exported()
+            }
+        }
     }
     val importFrom = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) importing = uri
@@ -101,7 +107,15 @@ fun SettingsScreen(backup: DataBackup, settings: AppSettings, modifier: Modifier
             HabitSettingsSection(settings)
             NotificationSettingsSection()
             SettingsSection("Your data")
-            SettingRow("Export data", "Save your habits and tasks to a file", enabled = !working) {
+            val lastExport by settings.lastExport.collectAsState()
+            val today = LocalDate.now()
+            val exportedOn = lastExport?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate() }
+            SettingRow(
+                "Export data",
+                "Save your habits and tasks to a file. ${lastExported(exportedOn, today)}",
+                enabled = !working,
+                warning = exportedOn != null && exportedOn.plusDays(EXPORT_STALE_DAYS).isBefore(today),
+            ) {
                 exportTo.launch("productivity-backup-${LocalDate.now()}.db")
             }
             SettingRow("Import data", "Replace everything with a backup file", enabled = !working) {
@@ -259,5 +273,18 @@ private fun NotificationSettingsSection() {
     channels.forEach { (id, title, detail) ->
         val on = allowed && channelsOn.getValue(id)
         SettingRow(title, if (on) detail else "Off · $detail") { SystemSettings.openChannel(context, id) }
+    }
+}
+
+/** After this many days the last export shows as a warning: a month of habits is worth keeping. */
+private const val EXPORT_STALE_DAYS = 30L
+
+/** "Never exported yet.", "Last exported today.", "Last exported 3 days ago." */
+internal fun lastExported(on: LocalDate?, today: LocalDate): String {
+    val days = on?.let { ChronoUnit.DAYS.between(it, today) } ?: return "Never exported yet."
+    return when {
+        days <= 0 -> "Last exported today."
+        days == 1L -> "Last exported yesterday."
+        else -> "Last exported $days days ago."
     }
 }
