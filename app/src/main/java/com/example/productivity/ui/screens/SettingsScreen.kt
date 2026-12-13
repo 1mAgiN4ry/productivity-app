@@ -144,7 +144,7 @@ fun SettingsScreen(backup: DataBackup, settings: AppSettings, modifier: Modifier
                 enabled = !working,
                 warning = exportedOn != null && exportedOn.plusDays(EXPORT_STALE_DAYS).isBefore(today),
             ) {
-                exportTo.launch("productivity-backup-${LocalDate.now()}.db")
+                exportTo.launch("on-with-it-backup-${LocalDate.now()}.db")
             }
             SettingRow("Import data", "Replace everything with a backup file", enabled = !working) {
                 importFrom.launch(arrayOf("*/*"))

@@ -1,9 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launcher icon symbol: a focus-timer ring three-quarters run, with a tick inside.
+     Drawn on the 108dp adaptive-icon canvas, kept inside the central 66dp safe circle. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Ring track (Gruvbox bg2) -->
     <path
-        android:fillColor="#3DDC84"
-        android:pathData="M0,0h108v108h-108z" />
+        android:pathData="M54,28 a26,26 0 1,1 0,52 a26,26 0 1,1 0,-52"
+        android:strokeColor="#504945"
+        android:strokeWidth="6" />
+    <!-- Focus progress, clockwise from 12 o'clock to 9 o'clock (Gruvbox red) -->
+    <path
+        android:pathData="M54,28 A26,26 0 1,1 28,54"
+        android:strokeColor="#FB4934"
+        android:strokeLineCap="round"
+        android:strokeWidth="6" />
+    <!-- Tick (Gruvbox fg0) -->
+    <path
+        android:pathData="M43,55 L51,63 L66,47"
+        android:strokeColor="#FBF1C7"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="6" />
 </vector>
