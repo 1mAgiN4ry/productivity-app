@@ -14,13 +14,29 @@ android {
         minSdk = 24
         targetSdk = 35
         versionCode = 1
-        versionName = "1.0"
+        versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    // Release signing comes from ~/.gradle/gradle.properties (onWithIt.*), never from the repo.
+    // Without those properties a release build is left unsigned rather than failing.
+    val releaseSigning = providers.gradleProperty("onWithIt.storeFile").orNull?.let { storePath ->
+        signingConfigs.create("release") {
+            storeFile = file(storePath)
+            storePassword = providers.gradleProperty("onWithIt.storePassword").get()
+            keyAlias = providers.gradleProperty("onWithIt.keyAlias").get()
+            keyPassword = providers.gradleProperty("onWithIt.keyPassword").get()
+        }
+    }
+
     buildTypes {
+        debug {
+            // Lets a development build sit next to the released app instead of clashing with it.
+            applicationIdSuffix = ".debug"
+        }
         release {
+            signingConfig = releaseSigning
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
