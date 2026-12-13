@@ -25,7 +25,7 @@ object TimerNotifications {
     const val ONGOING_ID = 1
     private const val DONE_ID = 2
     private const val CHANNEL_ONGOING = "timer_ongoing"
-    private const val CHANNEL_DONE = "timer_done"
+    const val CHANNEL_DONE = "timer_done"
 
     fun createChannels(context: Context) {
         val manager = NotificationManagerCompat.from(context)

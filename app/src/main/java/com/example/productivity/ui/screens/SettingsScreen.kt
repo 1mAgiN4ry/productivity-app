@@ -17,6 +17,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -29,9 +30,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import android.net.Uri
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import com.example.productivity.alerts.HabitNotifier
+import com.example.productivity.alerts.TaskNotifier
 import com.example.productivity.data.AppSettings
 import com.example.productivity.data.DataBackup
 import com.example.productivity.timer.PomodoroSettings
+import com.example.productivity.timer.TimerNotifications
 import com.example.productivity.ui.components.AppMenu
 import com.example.productivity.ui.components.AppSnackbar
 import com.example.productivity.ui.components.InfoNote
@@ -93,6 +99,7 @@ fun SettingsScreen(backup: DataBackup, settings: AppSettings, modifier: Modifier
             )
             PomodoroSettingsSection(settings)
             HabitSettingsSection(settings)
+            NotificationSettingsSection()
             SettingsSection("Your data")
             SettingRow("Export data", "Save your habits and tasks to a file", enabled = !working) {
                 exportTo.launch("productivity-backup-${LocalDate.now()}.db")
@@ -216,5 +223,41 @@ private fun HabitSettingsSection(settings: AppSettings) {
                     name(day) to { settings.setWeekStart(day) }
                 },
         )
+    }
+}
+
+@Composable
+private fun NotificationSettingsSection() {
+    val context = LocalContext.current
+    // Rechecked on return from the system's pages, where these get changed.
+    var checks by remember { mutableIntStateOf(0) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { checks++ }
+    val allowed = remember(checks) { SystemSettings.notificationsAllowed(context) }
+    val exact = remember(checks) { SystemSettings.exactAlarmsAllowed(context) }
+    val channels = listOf(
+        Triple(TaskNotifier.CHANNEL, "Task reminders", "Before a task is due, and on check-back dates"),
+        Triple(HabitNotifier.CHANNEL, "Habit reminders", "At the times set on a habit's checkpoints"),
+        Triple(TimerNotifications.CHANNEL_DONE, "Pomodoro sessions", "When a focus session or break ends"),
+    )
+    val channelsOn = remember(checks) { channels.associate { (id) -> id to SystemSettings.channelOn(context, id) } }
+
+    SettingsSection("Notifications")
+    if (!allowed) {
+        SettingRow(
+            "Notifications are off",
+            "Reminders and the timer can't alert you. Tap to allow them.",
+            warning = true,
+        ) { SystemSettings.openAppNotifications(context) }
+    }
+    if (!exact) {
+        SettingRow(
+            "Reminders may be late",
+            "Without permission for alarms, reminders and the timer can go off minutes late. Tap to allow it.",
+            warning = true,
+        ) { SystemSettings.openExactAlarms(context) }
+    }
+    channels.forEach { (id, title, detail) ->
+        val on = allowed && channelsOn.getValue(id)
+        SettingRow(title, if (on) detail else "Off · $detail") { SystemSettings.openChannel(context, id) }
     }
 }

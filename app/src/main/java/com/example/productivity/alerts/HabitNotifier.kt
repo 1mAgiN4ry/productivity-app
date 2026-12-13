@@ -178,7 +178,7 @@ class HabitNotifier(
     )
 
     companion object {
-        private const val CHANNEL = "habit_reminders"
+        const val CHANNEL = "habit_reminders"
         private const val TAG = "habit_reminder"
         private const val LAST_CHECK = "last_check"
         private const val OPEN_REQUEST_BASE = 1 shl 30

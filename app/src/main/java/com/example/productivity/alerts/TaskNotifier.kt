@@ -172,7 +172,7 @@ class TaskNotifier(
     }
 
     companion object {
-        private const val CHANNEL = "task_alerts"
+        const val CHANNEL = "task_alerts"
         private const val TAG_REMINDER = "task_reminder"
         private const val TAG_CHECK_BACK = "task_check_back"
         private const val LAST_CHECK = "last_check"
