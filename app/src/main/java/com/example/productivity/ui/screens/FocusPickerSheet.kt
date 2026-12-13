@@ -1,4 +1,4 @@
-package com.example.productivity.ui.tasks
+package com.example.productivity.ui.screens
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -22,37 +22,23 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.productivity.data.tasks.TaskGraph
-import com.example.productivity.data.tasks.TaskFilter
-import com.example.productivity.data.tasks.Grouping
-import com.example.productivity.ui.habits.HabitChoice
-import com.example.productivity.ui.theme.GruvBg2
-import com.example.productivity.ui.theme.GruvFg3
-import com.example.productivity.ui.theme.GruvboxTheme
-import java.time.LocalDate
 import com.example.productivity.ui.components.AppIcons
 import com.example.productivity.ui.components.AppSheet
 import com.example.productivity.ui.components.EmptyMessage
 import com.example.productivity.ui.components.bottomRule
 import com.example.productivity.ui.components.dmSans
+import com.example.productivity.ui.habits.HabitChoice
+import com.example.productivity.ui.tasks.TaskChoice
+import com.example.productivity.ui.theme.GruvBg2
+import com.example.productivity.ui.theme.GruvFg3
+import com.example.productivity.ui.theme.GruvboxTheme
 
-/** A task offered by [TaskPickerSheet], e.g. "Write the essay" / "Uni · Today". */
-data class TaskChoice(val id: Long, val title: String, val detail: String?)
-
-/** The open tasks you could work on now (not blocked or upcoming), soonest due first. */
-fun TaskGraph.taskChoices(today: LocalDate): List<TaskChoice> =
-    query(TaskFilter(grouping = Grouping.All), today).map { status ->
-        val task = status.task
-        val detail = listOfNotNull(
-            task.groupId?.let(::group)?.title,
-            task.dueDate?.let { TaskFormat.date(it, today) },
-        ).joinToString(" · ").ifEmpty { null }
-        TaskChoice(task.id, task.title, detail)
-    }
-
-/** Picks a task for the Pomodoro timer. Gruvbox-styled, like the Task List it comes from. */
+/**
+ * The Pomodoro's picker: open tasks and today's habits, under their own headings, for the
+ * timer's task field.
+ */
 @Composable
-fun TaskPickerSheet(
+fun FocusPickerSheet(
     choices: List<TaskChoice>,
     selectedId: Long?,
     onPick: (TaskChoice) -> Unit,

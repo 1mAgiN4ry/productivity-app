@@ -77,7 +77,6 @@ import com.example.productivity.timer.HabitMark
 import com.example.productivity.ui.components.AppIcons
 import com.example.productivity.ui.habits.HabitChoice
 import com.example.productivity.ui.tasks.TaskChoice
-import com.example.productivity.ui.tasks.TaskPickerSheet
 import com.example.productivity.ui.theme.DmMono
 import com.example.productivity.ui.theme.DmSans
 import com.example.productivity.ui.theme.PomodoroInk
@@ -179,7 +178,7 @@ fun PomodoroScreen(
     }
 
     if (picking) {
-        TaskPickerSheet(
+        FocusPickerSheet(
             choices = taskChoices,
             selectedId = linkedTaskId,
             onPick = onTaskPicked,
