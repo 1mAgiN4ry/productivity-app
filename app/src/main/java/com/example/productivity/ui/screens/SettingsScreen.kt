@@ -5,6 +5,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -29,6 +31,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import android.content.Context
+import android.content.pm.PackageManager
 import android.net.Uri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -56,8 +60,8 @@ import java.time.temporal.WeekFields
 import kotlinx.coroutines.launch
 
 /**
- * Settings: the Pomodoro's sessions, and the user's data. The app is fully local, so backups are
- * files the user exports and keeps where they like.
+ * Settings: the Pomodoro's sessions, the habits' week, notifications, the user's data, and
+ * about. The app is fully local, so backups are files the user exports and keeps where they like.
  */
 @Composable
 fun SettingsScreen(backup: DataBackup, settings: AppSettings, modifier: Modifier = Modifier) {
@@ -69,6 +73,11 @@ fun SettingsScreen(backup: DataBackup, settings: AppSettings, modifier: Modifier
     /** The backup chosen to import, waiting for the user to confirm. */
     var importing by rememberSaveable { mutableStateOf<Uri?>(null) }
     var undoing by rememberSaveable { mutableStateOf(false) }
+    var licences by rememberSaveable { mutableStateOf(false) }
+    if (licences) {
+        LicencesScreen(onBack = { licences = false }, modifier = modifier)
+        return
+    }
 
     fun run(done: String?, action: suspend () -> Unit) {
         working = true
@@ -135,6 +144,10 @@ fun SettingsScreen(backup: DataBackup, settings: AppSettings, modifier: Modifier
                     "habits and tasks with it.",
                 modifier = Modifier.padding(24.dp),
             )
+            SettingsSection("About")
+            SettingRow("Version", appVersion(context), onClick = null)
+            SettingRow("Licences", "The open-source fonts and libraries in this app") { licences = true }
+            Spacer(Modifier.height(24.dp))
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp)) { AppSnackbar(it) }
     }
@@ -271,8 +284,9 @@ private fun NotificationSettingsSection() {
         ) { SystemSettings.openExactAlarms(context) }
     }
     channels.forEach { (id, title, detail) ->
-        val on = allowed && channelsOn.getValue(id)
-        SettingRow(title, if (on) detail else "Off · $detail") { SystemSettings.openChannel(context, id) }
+        // With notifications off for the whole app, the warning above already says so.
+        val off = allowed && !channelsOn.getValue(id)
+        SettingRow(title, if (off) "Off · $detail" else detail) { SystemSettings.openChannel(context, id) }
     }
 }
 
@@ -287,4 +301,10 @@ internal fun lastExported(on: LocalDate?, today: LocalDate): String {
         days == 1L -> "Last exported yesterday."
         else -> "Last exported $days days ago."
     }
+}
+
+private fun appVersion(context: Context): String = try {
+    context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "Unknown"
+} catch (e: PackageManager.NameNotFoundException) {
+    "Unknown"
 }
