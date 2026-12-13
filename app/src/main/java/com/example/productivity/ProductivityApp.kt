@@ -19,6 +19,7 @@ import com.example.productivity.timer.PomodoroTimer
 import com.example.productivity.timer.PrefsTimerStore
 import com.example.productivity.timer.TimerNotifications
 import com.example.productivity.widget.HabitWidget
+import com.example.productivity.widget.PomodoroWidget
 import com.example.productivity.widget.TaskWidget
 import com.example.productivity.ui.habits.HabitUndo
 import com.example.productivity.ui.tasks.TaskUndo
@@ -87,6 +88,7 @@ class ProductivityApp : Application() {
         container.habitNotifier.start()
         HabitWidget.keepUpdated(this, container.habitRepository, container.appScope)
         TaskWidget.keepUpdated(this, container.taskRepository, container.appScope)
+        PomodoroWidget.keepUpdated(this, container.pomodoroTimer, container.appScope)
         if ((applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
             loadSampleDataOnce()
         }

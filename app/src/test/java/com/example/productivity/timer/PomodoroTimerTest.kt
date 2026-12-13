@@ -217,6 +217,27 @@ class PomodoroTimerTest {
         assertEquals(TimerStatus.Ready, timer().state.status)
     }
 
+    @Test
+    fun `changes are published for the widget, the per-second ticks aren't`() {
+        val timer = timer()
+        timer.pickTask(7, "Essay")
+        timer.start()
+        assertEquals(TimerView(timer.state, PomodoroTask("Essay", 7), timer.endsAt), timer.published.value)
+        assertEquals(TimerStatus.Running, timer.published.value.state.status)
+
+        timer.pause()
+        assertEquals(TimerStatus.Paused, timer.published.value.state.status)
+        assertEquals(timer.state.remainingMillis, timer.published.value.state.remainingMillis)
+    }
+
+    @Test
+    fun `a restored timer is published at once`() {
+        store.saved = running(PomodoroMode.ShortBreak, endsAt = clock + 60_000)
+        val timer = timer()
+        assertEquals(PomodoroMode.ShortBreak, timer.published.value.state.mode)
+        assertEquals(PomodoroTask("Essay", 7), timer.published.value.task)
+    }
+
     private class FakeStore : TimerStore {
         var saved: TimerStore.Saved? = null
         override fun load() = saved

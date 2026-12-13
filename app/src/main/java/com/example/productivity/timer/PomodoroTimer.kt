@@ -65,6 +65,15 @@ class PomodoroTimer(
     var endsAt by mutableLongStateOf(0L)
         private set
 
+    private val _published = MutableStateFlow(TimerView(state, task, endsAt))
+
+    /**
+     * The timer as of its last change of mode, session, status or task, for views that can't
+     * read Compose state (the home-screen widget). The per-second ticks aren't published: while
+     * running, [TimerView.endsAt] says when it ends.
+     */
+    val published: StateFlow<TimerView> = _published
+
     private var ticker: Job? = null
 
     /** Keeps a linked task's title up to date. */
@@ -205,7 +214,14 @@ class PomodoroTimer(
         if (alert) effects.finished(ended, state, habitMark.takeIf { ended == PomodoroMode.Focus })
     }
 
-    private fun save() = store.save(TimerStore.Saved(state, endsAt, task, habitMark))
+    private fun save() {
+        store.save(TimerStore.Saved(state, endsAt, task, habitMark))
+        publish()
+    }
+
+    private fun publish() {
+        _published.value = TimerView(state, task, endsAt)
+    }
 
     private fun restore() {
         val saved = store.load() ?: return
@@ -213,6 +229,7 @@ class PomodoroTimer(
         endsAt = saved.endsAt
         task = saved.task
         habitMark = saved.habitMark
+        publish()
         follow(saved.task)
         when {
             state.status != TimerStatus.Running -> effects.update(state, endsAt)
@@ -231,6 +248,9 @@ class PomodoroTimer(
         const val LATE_ALERT_LIMIT_MILLIS = 60_000L
     }
 }
+
+/** The timer for display: [endsAt] is on the elapsed-realtime clock, meaningful only while running. */
+data class TimerView(val state: PomodoroState, val task: PomodoroTask, val endsAt: Long)
 
 /** What the timer does to the outside world: notifications, alarms, sound. */
 interface TimerEffects {
