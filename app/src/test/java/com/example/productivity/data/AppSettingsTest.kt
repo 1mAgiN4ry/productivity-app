@@ -30,4 +30,11 @@ class AppSettingsTest {
         settings.exported(at = 1_234L)
         assertEquals(1_234L, settings.lastExport.value)
     }
+
+    @Test
+    fun `updates apply to the latest settings`() {
+        settings.updatePomodoro { it.copy(focusMinutes = 60) }
+        settings.updatePomodoro { it.copy(shortBreakMinutes = 10) }
+        assertEquals(PomodoroSettings(focusMinutes = 60, shortBreakMinutes = 10), settings.pomodoro.value)
+    }
 }

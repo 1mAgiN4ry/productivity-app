@@ -15,4 +15,12 @@ class SettingsTextTest {
         assertEquals("Last exported yesterday.", lastExported(today.minusDays(1), today))
         assertEquals("Last exported 40 days ago.", lastExported(today.minusDays(40), today))
     }
+
+    @Test
+    fun `typed minutes are brought within range, and nothing typed keeps the old value`() {
+        assertEquals(45, typedNumber("45", 1..60))
+        assertEquals(60, typedNumber("90", 1..60))
+        assertEquals(1, typedNumber("0", 1..60))
+        assertEquals(null, typedNumber("", 1..60))
+    }
 }

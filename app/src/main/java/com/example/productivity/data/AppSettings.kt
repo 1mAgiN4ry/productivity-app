@@ -6,6 +6,7 @@ import com.example.productivity.timer.PomodoroSettings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.updateAndGet
 import java.time.DayOfWeek
 import java.time.temporal.WeekFields
 import java.util.Locale
@@ -19,9 +20,14 @@ class AppSettings(private val prefs: SharedPreferences?) {
     private val _pomodoro = MutableStateFlow(loadPomodoro())
     val pomodoro: StateFlow<PomodoroSettings> = _pomodoro.asStateFlow()
 
-    fun setPomodoro(settings: PomodoroSettings) {
-        val new = settings.clamped()
-        _pomodoro.value = new
+    fun setPomodoro(settings: PomodoroSettings) = updatePomodoro { settings }
+
+    /**
+     * Changes the Pomodoro settings as they are now, not as some screen last saw them: two quick
+     * edits (a typed length saved as − is tapped) must not undo each other.
+     */
+    fun updatePomodoro(change: (PomodoroSettings) -> PomodoroSettings) {
+        val new = _pomodoro.updateAndGet { change(it).clamped() }
         prefs?.edit {
             putInt(FOCUS, new.focusMinutes)
             putInt(SHORT_BREAK, new.shortBreakMinutes)

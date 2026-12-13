@@ -3,6 +3,9 @@ package com.example.productivity.ui.screens
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -28,7 +31,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import android.content.Context
@@ -106,7 +112,20 @@ fun SettingsScreen(backup: DataBackup, settings: AppSettings, modifier: Modifier
     }
 
     Box(modifier.fillMaxSize().background(GruvBg0)) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        val focus = LocalFocusManager.current
+        Column(
+            Modifier
+                .fillMaxSize()
+                // A tap anywhere else closes a minutes field being typed in, which saves it.
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        awaitFirstDown(pass = PointerEventPass.Initial)
+                        val up = waitForUpOrCancellation(pass = PointerEventPass.Initial)
+                        if (up != null && !up.isConsumed) focus.clearFocus()
+                    }
+                }
+                .verticalScroll(rememberScrollState()),
+        ) {
             Text(
                 "Settings",
                 style = dmSans(34, FontWeight.Bold),
@@ -201,31 +220,31 @@ private fun ConfirmDialog(title: String, text: String, confirm: String, onConfir
 @Composable
 private fun PomodoroSettingsSection(settings: AppSettings) {
     val pomodoro by settings.pomodoro.collectAsState()
-    fun set(new: PomodoroSettings) = settings.setPomodoro(new)
+    fun set(change: PomodoroSettings.() -> PomodoroSettings) = settings.updatePomodoro(change)
     val minutes = { n: Int -> "$n min" }
     SettingsSection("Pomodoro")
-    StepperRow("Focus", pomodoro.focusMinutes, PomodoroSettings.FOCUS_MINUTES, minutes) {
-        set(pomodoro.copy(focusMinutes = it))
+    StepperRow("Focus", pomodoro.focusMinutes, PomodoroSettings.FOCUS_MINUTES, minutes, unit = "min") {
+        set { copy(focusMinutes = it(focusMinutes)) }
     }
-    StepperRow("Short break", pomodoro.shortBreakMinutes, PomodoroSettings.BREAK_MINUTES, minutes) {
-        set(pomodoro.copy(shortBreakMinutes = it))
+    StepperRow("Short break", pomodoro.shortBreakMinutes, PomodoroSettings.BREAK_MINUTES, minutes, unit = "min") {
+        set { copy(shortBreakMinutes = it(shortBreakMinutes)) }
     }
-    StepperRow("Long break", pomodoro.longBreakMinutes, PomodoroSettings.BREAK_MINUTES, minutes) {
-        set(pomodoro.copy(longBreakMinutes = it))
+    StepperRow("Long break", pomodoro.longBreakMinutes, PomodoroSettings.BREAK_MINUTES, minutes, unit = "min") {
+        set { copy(longBreakMinutes = it(longBreakMinutes)) }
     }
     StepperRow("Sessions before a long break", pomodoro.sessionsPerCycle, PomodoroSettings.SESSIONS, { "$it" }) {
-        set(pomodoro.copy(sessionsPerCycle = it))
+        set { copy(sessionsPerCycle = it(sessionsPerCycle)) }
     }
     ToggleRow(
         "Start the next session automatically",
         "Breaks and focus sessions follow on without pressing Start",
         pomodoro.autoStart,
-    ) { set(pomodoro.copy(autoStart = it)) }
+    ) { set { copy(autoStart = it) } }
     ToggleRow(
         "Chime in the app",
         "Play a sound when a session ends while the app is open",
         pomodoro.chime,
-    ) { set(pomodoro.copy(chime = it)) }
+    ) { set { copy(chime = it) } }
 }
 
 @Composable
