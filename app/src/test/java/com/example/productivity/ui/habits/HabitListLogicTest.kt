@@ -49,4 +49,9 @@ class HabitListLogicTest {
         assertEquals("Sun, Mon", describe(Schedule.OnDays(setOf(MONDAY, SUNDAY)), Locale.US))
         assertEquals("Mon, Sun", describe(Schedule.OnDays(setOf(MONDAY, SUNDAY)), Locale.UK))
     }
+
+    @Test
+    fun chosenDaysFollowTheWeekStartFromSettings() {
+        assertEquals("Sun, Mon", describe(Schedule.OnDays(setOf(MONDAY, SUNDAY)), Locale.UK, firstDay = SUNDAY))
+    }
 }

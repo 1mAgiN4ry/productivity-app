@@ -32,16 +32,20 @@ import android.net.Uri
 import com.example.productivity.data.AppSettings
 import com.example.productivity.data.DataBackup
 import com.example.productivity.timer.PomodoroSettings
+import com.example.productivity.ui.components.AppMenu
 import com.example.productivity.ui.components.AppSnackbar
 import com.example.productivity.ui.components.InfoNote
 import com.example.productivity.ui.components.dmSans
 import com.example.productivity.ui.theme.GruvBg0
 import com.example.productivity.ui.theme.GruvBg1
 import com.example.productivity.ui.theme.GruvRed
+import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import java.time.temporal.WeekFields
 import kotlinx.coroutines.launch
 
 /**
@@ -88,6 +92,7 @@ fun SettingsScreen(backup: DataBackup, settings: AppSettings, modifier: Modifier
                 modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 40.dp, bottom = 0.dp),
             )
             PomodoroSettingsSection(settings)
+            HabitSettingsSection(settings)
             SettingsSection("Your data")
             SettingRow("Export data", "Save your habits and tasks to a file", enabled = !working) {
                 exportTo.launch("productivity-backup-${LocalDate.now()}.db")
@@ -187,4 +192,29 @@ private fun PomodoroSettingsSection(settings: AppSettings) {
         "Play a sound when a session ends while the app is open",
         pomodoro.chime,
     ) { set(pomodoro.copy(chime = it)) }
+}
+
+@Composable
+private fun HabitSettingsSection(settings: AppSettings) {
+    val chosen by settings.weekStart.collectAsState()
+    val locale = LocalConfiguration.current.locales[0]
+    val phone = WeekFields.of(locale).firstDayOfWeek
+    val name = { day: DayOfWeek -> day.getDisplayName(TextStyle.FULL, locale) }
+    var open by remember { mutableStateOf(false) }
+    SettingsSection("Habits")
+    Box {
+        SettingRow(
+            "Week starts on",
+            "${chosen?.let(name) ?: "${name(phone)} (phone's setting)"}. Weekly habits count from this day, " +
+                "past weeks included.",
+        ) { open = true }
+        AppMenu(
+            expanded = open,
+            onDismiss = { open = false },
+            items = listOf("Phone's setting (${name(phone)})" to { settings.setWeekStart(null) }) +
+                listOf(DayOfWeek.MONDAY, DayOfWeek.SATURDAY, DayOfWeek.SUNDAY).map { day ->
+                    name(day) to { settings.setWeekStart(day) }
+                },
+        )
+    }
 }

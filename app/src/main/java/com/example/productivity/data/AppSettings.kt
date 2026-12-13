@@ -6,6 +6,9 @@ import com.example.productivity.timer.PomodoroSettings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.time.DayOfWeek
+import java.time.temporal.WeekFields
+import java.util.Locale
 
 /**
  * The choices made in Settings, remembered across app restarts. Pass null [prefs] to keep them in
@@ -29,6 +32,19 @@ class AppSettings(private val prefs: SharedPreferences?) {
         }
     }
 
+    private val _weekStart = MutableStateFlow(prefs?.getInt(WEEK_START, 0)?.takeIf { it in 1..7 }?.let(DayOfWeek::of))
+
+    /** The first day of the week for habits, or null to follow the phone's language and region. */
+    val weekStart: StateFlow<DayOfWeek?> = _weekStart.asStateFlow()
+
+    fun setWeekStart(day: DayOfWeek?) {
+        _weekStart.value = day
+        prefs?.edit { if (day == null) remove(WEEK_START) else putInt(WEEK_START, day.value) }
+    }
+
+    /** The week start in force: the chosen one, or else the phone's, read afresh as it can change. */
+    fun firstDayOfWeek(): DayOfWeek = _weekStart.value ?: WeekFields.of(Locale.getDefault()).firstDayOfWeek
+
     private fun loadPomodoro(): PomodoroSettings {
         val defaults = PomodoroSettings()
         val prefs = prefs ?: return defaults
@@ -49,5 +65,6 @@ class AppSettings(private val prefs: SharedPreferences?) {
         const val SESSIONS = "pomodoro_sessions_per_cycle"
         const val AUTO_START = "pomodoro_auto_start"
         const val CHIME = "pomodoro_chime"
+        const val WEEK_START = "week_start"
     }
 }

@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 
 /** A habit as the list shows it, today. */
@@ -73,8 +74,13 @@ class HabitRepository(
     private val fixedClock: Clock? = null,
     /** Date, time and time zone change signals, so [today] can't go stale. See [todayFlow]. */
     dateChanges: Flow<Unit> = emptyFlow(),
-    /** Fixed in tests. Read each time otherwise, as the locale can change. */
+    /** Fixed in tests. Read each time otherwise, as the locale or the setting can change. */
     private val firstDayOfWeek: () -> DayOfWeek = { WeekFields.of(Locale.getDefault()).firstDayOfWeek },
+    /**
+     * Emits when [firstDayOfWeek] changes, so habit flows regroup their weeks. Must emit once at
+     * the start.
+     */
+    weekStartChanges: Flow<Any?> = flowOf(Unit),
 ) {
     private val dao = db.habitDao()
 
@@ -108,7 +114,8 @@ class HabitRepository(
 
     /** Ticks and skips together, as one flow (combine takes at most five typed flows). */
     private val marks: Flow<Pair<List<HabitCheck>, List<HabitSkip>>> =
-        combine(dao.observeChecks(), dao.observeSkips(), ::Pair)
+        // The week start rides along here: a change to it must recompute histories, as new marks do.
+        combine(dao.observeChecks(), dao.observeSkips(), weekStartChanges) { checks, skips, _ -> checks to skips }
 
     /** Every habit, in list order, with its history; for reminders. */
     val histories: Flow<List<Pair<HabitEntity, HabitHistory>>> = combine(

@@ -48,12 +48,12 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
-import java.time.temporal.WeekFields
+import com.example.productivity.ui.firstDayOfWeek
 
 /**
  * A month of days, starting on this month: done days filled, part-done days shaded, days off
  * the schedule dimmed. Earlier months are open for backfilling; days after [today] can't be
- * tapped. Weeks start on the locale's first day.
+ * tapped. Weeks start on the day chosen in Settings, or else the locale's first day.
  */
 @Composable
 internal fun HabitCalendar(
@@ -64,7 +64,7 @@ internal fun HabitCalendar(
     isSkipped: (LocalDate) -> Boolean = { false },
 ) {
     val locale = LocalConfiguration.current.locales[0]
-    val firstDay = WeekFields.of(locale).firstDayOfWeek
+    val firstDay = firstDayOfWeek()
     val thisMonth = YearMonth.from(today)
     // Months since year 0, so it survives rotation as a plain Int.
     var monthIndex by rememberSaveable { mutableIntStateOf(thisMonth.year * 12 + thisMonth.monthValue - 1) }

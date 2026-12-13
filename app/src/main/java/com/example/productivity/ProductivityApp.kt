@@ -48,7 +48,12 @@ class AppContainer(context: Context) {
     val taskUndo = TaskUndo()
     val taskFilter = TaskFilterStore(context.getSharedPreferences("tasks", Context.MODE_PRIVATE))
 
-    val habitRepository = HabitRepository(database, dateChanges = dateChanges)
+    val habitRepository = HabitRepository(
+        database,
+        dateChanges = dateChanges,
+        firstDayOfWeek = settings::firstDayOfWeek,
+        weekStartChanges = settings.weekStart,
+    )
     val dataBackup = DataBackup(context, database)
     val habitUndo = HabitUndo()
 

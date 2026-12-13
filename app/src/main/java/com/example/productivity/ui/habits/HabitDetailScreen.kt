@@ -1,5 +1,6 @@
 package com.example.productivity.ui.habits
 
+import com.example.productivity.ui.firstDayOfWeek
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -149,7 +150,7 @@ fun HabitDetailScreen(vm: HabitDetailViewModel, onBack: () -> Unit) {
 
                 Column {
                     PropertyRow("Schedule", onClick = { dialog = PageDialog.Schedule }) {
-                        Text(describe(detail.setup.schedule, locale), style = dmSans(16, FontWeight.Medium))
+                        Text(describe(detail.setup.schedule, locale, firstDayOfWeek()), style = dmSans(16, FontWeight.Medium))
                     }
                     if (checkpoints.size > 1) {
                         DropdownField(

@@ -22,6 +22,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -53,6 +54,7 @@ import com.example.productivity.ui.theme.GruvFg0
 import com.example.productivity.ui.theme.GruvFg3
 import com.example.productivity.ui.theme.PomodoroInk
 import com.example.productivity.ui.theme.ProductivityAppTheme
+import com.example.productivity.ui.LocalWeekStart
 
 class MainActivity : ComponentActivity() {
 
@@ -64,9 +66,13 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         // Not when recreated (e.g. rotation): the tap was already handled.
         if (savedInstanceState == null) handle(intent)
+        val settings = (application as ProductivityApp).container.settings
         setContent {
+            val weekStart by settings.weekStart.collectAsStateWithLifecycle()
             ProductivityAppTheme {
-                MainAppScreen(openRequest)
+                CompositionLocalProvider(LocalWeekStart provides weekStart) {
+                    MainAppScreen(openRequest)
+                }
             }
         }
     }

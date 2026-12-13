@@ -21,6 +21,7 @@ import com.example.productivity.ui.theme.GruvFg3
 import java.time.DayOfWeek
 import java.time.format.TextStyle
 import java.time.temporal.WeekFields
+import com.example.productivity.ui.firstDayOfWeek
 import java.util.Locale
 
 private enum class ScheduleKind(val label: String) { Daily("Daily"), Days("Some days"), Weekly("Weekly") }
@@ -53,26 +54,27 @@ internal val ScheduleSaver = Saver<Schedule, String>(
     },
 )
 
-/** Days of the week in the locale's order, e.g. Sunday first in the US. */
-internal fun weekInLocaleOrder(locale: Locale): List<DayOfWeek> {
-    val first = WeekFields.of(locale).firstDayOfWeek
-    return (0L until 7L).map(first::plus)
-}
+/** The seven days from [first], e.g. Sunday first in the US. */
+internal fun weekFrom(first: DayOfWeek): List<DayOfWeek> = (0L until 7L).map(first::plus)
 
-/** "Daily", "Weekdays", "Mon, Wed, Fri", "Weekly", "3× a week", "Weekly · Sat". */
-internal fun describe(schedule: Schedule, locale: Locale): String = when (schedule) {
+/** "Daily", "Weekdays", "Mon, Wed, Fri", "Weekly", "3× a week", "Weekly · Sat". Days run from [firstDay]. */
+internal fun describe(
+    schedule: Schedule,
+    locale: Locale,
+    firstDay: DayOfWeek = WeekFields.of(locale).firstDayOfWeek,
+): String = when (schedule) {
     Schedule.Daily -> "Daily"
-    is Schedule.OnDays -> days(schedule.days, locale)
+    is Schedule.OnDays -> days(schedule.days, locale, firstDay)
     is Schedule.PerWeek -> {
         val often = if (schedule.times == 1) "Weekly" else "${schedule.times}× a week"
-        if (schedule.days.isEmpty()) often else "$often · ${days(schedule.days, locale)}"
+        if (schedule.days.isEmpty()) often else "$often · ${days(schedule.days, locale, firstDay)}"
     }
 }
 
-private fun days(days: Set<DayOfWeek>, locale: Locale): String = when (days) {
+private fun days(days: Set<DayOfWeek>, locale: Locale, firstDay: DayOfWeek): String = when (days) {
     WEEKDAYS -> "Weekdays"
     setOf(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY) -> "Weekends"
-    else -> weekInLocaleOrder(locale).filter { it in days }
+    else -> weekFrom(firstDay).filter { it in days }
         .joinToString(", ") { it.getDisplayName(TextStyle.SHORT, locale) }
 }
 
@@ -108,7 +110,7 @@ internal fun SchedulePicker(schedule: Schedule, onChange: (Schedule) -> Unit) {
             ScheduleKind.Days -> {
                 val days = (schedule as? Schedule.OnDays)?.days.orEmpty()
                 ToggleChips(
-                    options = weekInLocaleOrder(locale),
+                    options = weekFrom(firstDayOfWeek()),
                     selected = days,
                     label = { it.getDisplayName(TextStyle.SHORT, locale) },
                     onToggle = { day ->
@@ -129,7 +131,7 @@ internal fun SchedulePicker(schedule: Schedule, onChange: (Schedule) -> Unit) {
                 )
                 Text("Shows on", style = dmSans(13, FontWeight.Bold, GruvFg3))
                 ToggleChips(
-                    options = weekInLocaleOrder(locale),
+                    options = weekFrom(firstDayOfWeek()),
                     selected = weekly.days,
                     label = { it.getDisplayName(TextStyle.SHORT, locale) },
                     onToggle = { day ->

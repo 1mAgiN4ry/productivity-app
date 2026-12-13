@@ -11,6 +11,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneOffset
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -148,6 +149,21 @@ class HabitRepositoryTest {
         assertFalse(done.isDue)
         assertEquals(1, done.doneThisWeek)
         assertEquals(1, done.streak)
+    }
+
+    @Test
+    fun changingTheWeekStartRegroupsTheWeek() = runBlocking<Unit> {
+        val weekStart = MutableStateFlow(DayOfWeek.MONDAY)
+        val repo = HabitRepository(db, Clock.fixed(now, ZoneOffset.UTC), firstDayOfWeek = { weekStart.value }, weekStartChanges = weekStart)
+        val vacuum = repo.createHabit("Vacuum", Schedule.Weekly)
+        repo.setTick(repo.checkpoints(vacuum).single().id, today.minusDays(2), true) // Thursday.
+        assertEquals(1, repo.habits.first().single().doneThisWeek)
+
+        // From Saturday, today starts a new week and Thursday belongs to the last one.
+        weekStart.value = DayOfWeek.SATURDAY
+        val regrouped = repo.habits.first().single()
+        assertEquals(0, regrouped.doneThisWeek)
+        assertTrue(regrouped.isDue)
     }
 
     @Test
