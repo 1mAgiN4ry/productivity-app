@@ -56,7 +56,7 @@ class AppContainer(context: Context) {
         firstDayOfWeek = settings::firstDayOfWeek,
         weekStartChanges = settings.weekStart,
     )
-    val dataBackup = DataBackup(context, database)
+    val dataBackup = DataBackup(context, database, settings)
     val habitUndo = HabitUndo()
 
     val taskNotifier = TaskNotifier(context, taskRepository, dateChanges, appScope)

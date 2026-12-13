@@ -10,15 +10,18 @@ import kotlinx.coroutines.withContext
 
 /**
  * Local backups: the whole database (habits and tasks) copied to a file the user picks, and
- * back. Nothing leaves the phone unless they put the file somewhere themselves.
+ * back. Nothing leaves the phone unless they put the file somewhere themselves. The file also
+ * carries the [AppSettings], in a table of its own that is taken out again on import; a backup
+ * from before settings were included leaves them as they are.
  *
  * An import replaces the database file, so the app must restart after one (see [restartApp]).
- * Before replacing anything it keeps the current data as [beforeImport], which "Undo last
- * import" puts back.
+ * Before replacing anything it keeps the current data and settings as [beforeImport], which
+ * "Undo last import" puts back.
  */
 class DataBackup(
     private val context: Context,
     private val db: AppDatabase,
+    private val settings: AppSettings,
     /** The database's file name; tests use their own. */
     private val name: String = AppDatabase.NAME,
 ) {
@@ -28,10 +31,17 @@ class DataBackup(
     /** What the app held before the last import, until the next one. */
     val beforeImport: File get() = File(context.filesDir, if (name == AppDatabase.NAME) "before-import.db" else "$name-before-import")
 
-    /** Writes the database to [uri]. */
+    /** Writes the database, with the settings, to [uri]. */
     suspend fun export(uri: Uri) = withContext(Dispatchers.IO) {
-        val out = context.contentResolver.openOutputStream(uri, "wt") ?: throw IOException("Can't write there")
-        out.use { stream -> snapshot { it.inputStream().use { input -> input.copyTo(stream) } } }
+        val outgoing = File(context.cacheDir, "export.db")
+        try {
+            snapshot { it.copyTo(outgoing, overwrite = true) }
+            putSettings(outgoing)
+            val out = context.contentResolver.openOutputStream(uri, "wt") ?: throw IOException("Can't write there")
+            out.use { stream -> outgoing.inputStream().use { it.copyTo(stream) } }
+        } finally {
+            deleteWithSidecars(outgoing)
+        }
     }
 
     /**
@@ -45,9 +55,12 @@ class DataBackup(
             input.use { stream -> incoming.outputStream().use { stream.copyTo(it) } }
             check(incoming)
             snapshot { it.copyTo(beforeImport, overwrite = true) }
+            putSettings(beforeImport)
+            val incomingSettings = takeSettings(incoming)
             replaceWith(incoming)
+            incomingSettings?.let(settings::restoreBackup)
         } finally {
-            incoming.delete()
+            deleteWithSidecars(incoming)
         }
     }
 
@@ -56,8 +69,10 @@ class DataBackup(
         val saved = beforeImport
         if (!saved.exists()) return@withContext
         check(saved)
+        val savedSettings = takeSettings(saved)
         replaceWith(saved)
-        saved.delete()
+        savedSettings?.let(settings::restoreBackup)
+        deleteWithSidecars(saved)
     }
 
     /**
@@ -79,6 +94,48 @@ class DataBackup(
             }
         }
         throw IOException("The app kept writing; try again")
+    }
+
+    /** Adds the current settings to [file], a copy of the database. */
+    private fun putSettings(file: File) = openCopy(file).use { copy ->
+        copy.beginTransaction()
+        try {
+            copy.execSQL("CREATE TABLE IF NOT EXISTS $SETTINGS_TABLE (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)")
+            copy.execSQL("DELETE FROM $SETTINGS_TABLE")
+            for ((key, value) in settings.toBackup()) {
+                copy.execSQL("INSERT INTO $SETTINGS_TABLE (key, value) VALUES (?, ?)", arrayOf(key, value))
+            }
+            copy.setTransactionSuccessful()
+        } finally {
+            copy.endTransaction()
+        }
+    }
+
+    /**
+     * Reads the settings out of [file] and removes their table, so only the app's own tables go
+     * into place. Null for a backup made before settings were included.
+     */
+    private fun takeSettings(file: File): Map<String, String>? = openCopy(file).use { copy ->
+        val exists = copy.rawQuery(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", arrayOf(SETTINGS_TABLE),
+        ).use { it.moveToFirst() }
+        if (!exists) return@use null
+        val values = copy.rawQuery("SELECT key, value FROM $SETTINGS_TABLE", null).use { c ->
+            buildMap { while (c.moveToNext()) put(c.getString(0), c.getString(1)) }
+        }
+        copy.execSQL("DROP TABLE $SETTINGS_TABLE")
+        values
+    }
+
+    /**
+     * Opens a loose copy of the database for writing, out of write-ahead logging so that every
+     * change is in the file itself once it closes.
+     */
+    private fun openCopy(file: File): SQLiteDatabase =
+        SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READWRITE).apply { disableWriteAheadLogging() }
+
+    private fun deleteWithSidecars(file: File) {
+        for (suffix in listOf("", "-wal", "-shm", "-journal")) File(file.path + suffix).delete()
     }
 
     private fun replaceWith(file: File) {
@@ -111,6 +168,8 @@ class DataBackup(
     class BackupException(message: String) : IOException(message)
 
     companion object {
+        /** The settings' table inside a backup file; never in the app's own database. */
+        private const val SETTINGS_TABLE = "backup_settings"
         private const val NOT_A_BACKUP = "That file isn't a backup from this app."
 
         /** Starts the app afresh, so everything reopens the replaced database. */

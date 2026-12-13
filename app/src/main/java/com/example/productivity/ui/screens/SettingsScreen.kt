@@ -101,7 +101,7 @@ fun SettingsScreen(backup: DataBackup, settings: AppSettings, modifier: Modifier
 
     val exportTo = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         if (uri != null) {
-            run("Exported your habits and tasks.") {
+            run("Exported your habits, tasks and settings.") {
                 backup.export(uri)
                 settings.exported()
             }
@@ -140,7 +140,7 @@ fun SettingsScreen(backup: DataBackup, settings: AppSettings, modifier: Modifier
             val exportedOn = lastExport?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate() }
             SettingRow(
                 "Export data",
-                "Save your habits and tasks to a file. ${lastExported(exportedOn, today)}",
+                "Save your habits, tasks and settings to a file. ${lastExported(exportedOn, today)}",
                 enabled = !working,
                 warning = exportedOn != null && exportedOn.plusDays(EXPORT_STALE_DAYS).isBefore(today),
             ) {
@@ -174,7 +174,7 @@ fun SettingsScreen(backup: DataBackup, settings: AppSettings, modifier: Modifier
     importing?.let { uri ->
         ConfirmDialog(
             title = "Replace everything?",
-            text = "All habits and tasks will be replaced with the ones in this backup, and the app " +
+            text = "All habits, tasks and settings will be replaced with the ones in this backup, and the app " +
                 "will restart. Until your next import, Settings can undo it.",
             confirm = "Replace",
             onConfirm = {
@@ -190,7 +190,7 @@ fun SettingsScreen(backup: DataBackup, settings: AppSettings, modifier: Modifier
     if (undoing) {
         ConfirmDialog(
             title = "Undo last import?",
-            text = "Your habits and tasks go back to how they were before the import, and the app will restart. " +
+            text = "Your habits, tasks and settings go back to how they were before the import, and the app will restart. " +
                 "Anything changed since the import is lost.",
             confirm = "Undo import",
             onConfirm = {

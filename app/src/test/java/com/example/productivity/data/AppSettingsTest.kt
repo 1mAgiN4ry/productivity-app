@@ -37,4 +37,28 @@ class AppSettingsTest {
         settings.updatePomodoro { it.copy(shortBreakMinutes = 10) }
         assertEquals(PomodoroSettings(focusMinutes = 60, shortBreakMinutes = 10), settings.pomodoro.value)
     }
+
+    @Test
+    fun `settings round-trip through a backup`() {
+        settings.setPomodoro(PomodoroSettings(focusMinutes = 48, chime = false))
+        settings.setWeekStart(DayOfWeek.SUNDAY)
+        val saved = settings.toBackup()
+
+        val other = AppSettings(prefs = null)
+        other.restoreBackup(saved)
+        assertEquals(PomodoroSettings(focusMinutes = 48, chime = false), other.pomodoro.value)
+        assertEquals(DayOfWeek.SUNDAY, other.weekStart.value)
+    }
+
+    @Test
+    fun `a backup's missing or unreadable values keep the current ones, and are kept in range`() {
+        settings.setPomodoro(PomodoroSettings(focusMinutes = 40))
+        settings.setWeekStart(DayOfWeek.MONDAY)
+        settings.restoreBackup(mapOf("pomodoro_short_break_minutes" to "999", "pomodoro_chime" to "maybe"))
+        assertEquals(PomodoroSettings(focusMinutes = 40, shortBreakMinutes = 30), settings.pomodoro.value)
+        assertEquals(DayOfWeek.MONDAY, settings.weekStart.value)
+
+        settings.restoreBackup(mapOf("week_start" to "0"))
+        assertNull(settings.weekStart.value)
+    }
 }

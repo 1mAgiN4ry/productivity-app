@@ -61,6 +61,58 @@ class AppSettings(private val prefs: SharedPreferences?) {
         prefs?.edit { putLong(LAST_EXPORT, at) }
     }
 
+    /**
+     * The settings a backup carries, as text: the Pomodoro's lengths and switches, and the week
+     * start (0 to follow the phone). Not when data was last exported, which is about this phone.
+     */
+    fun toBackup(): Map<String, String> {
+        val pomodoro = _pomodoro.value
+        return mapOf(
+            FOCUS to pomodoro.focusMinutes.toString(),
+            SHORT_BREAK to pomodoro.shortBreakMinutes.toString(),
+            LONG_BREAK to pomodoro.longBreakMinutes.toString(),
+            SESSIONS to pomodoro.sessionsPerCycle.toString(),
+            AUTO_START to pomodoro.autoStart.toString(),
+            CHIME to pomodoro.chime.toString(),
+            WEEK_START to (_weekStart.value?.value ?: 0).toString(),
+        )
+    }
+
+    /**
+     * Puts back settings from [toBackup]. A value that is missing or unreadable keeps the current
+     * one. Written to disk before returning, since an import restarts the app straight after.
+     */
+    fun restoreBackup(values: Map<String, String>) {
+        fun int(key: String, current: Int) = values[key]?.toIntOrNull() ?: current
+        fun bool(key: String, current: Boolean) = values[key]?.toBooleanStrictOrNull() ?: current
+        val pomodoro = _pomodoro.value.let {
+            PomodoroSettings(
+                focusMinutes = int(FOCUS, it.focusMinutes),
+                shortBreakMinutes = int(SHORT_BREAK, it.shortBreakMinutes),
+                longBreakMinutes = int(LONG_BREAK, it.longBreakMinutes),
+                sessionsPerCycle = int(SESSIONS, it.sessionsPerCycle),
+                autoStart = bool(AUTO_START, it.autoStart),
+                chime = bool(CHIME, it.chime),
+            ).clamped()
+        }
+        val weekStart = when (val day = values[WEEK_START]?.toIntOrNull()) {
+            null -> _weekStart.value
+            in 1..7 -> DayOfWeek.of(day)
+            else -> null
+        }
+        _pomodoro.value = pomodoro
+        _weekStart.value = weekStart
+        prefs?.edit(commit = true) {
+            putInt(FOCUS, pomodoro.focusMinutes)
+            putInt(SHORT_BREAK, pomodoro.shortBreakMinutes)
+            putInt(LONG_BREAK, pomodoro.longBreakMinutes)
+            putInt(SESSIONS, pomodoro.sessionsPerCycle)
+            putBoolean(AUTO_START, pomodoro.autoStart)
+            putBoolean(CHIME, pomodoro.chime)
+            if (weekStart == null) remove(WEEK_START) else putInt(WEEK_START, weekStart.value)
+        }
+    }
+
     private fun loadPomodoro(): PomodoroSettings {
         val defaults = PomodoroSettings()
         val prefs = prefs ?: return defaults
