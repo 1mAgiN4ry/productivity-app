@@ -10,6 +10,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
+import androidx.glance.Image
+import androidx.glance.ImageProvider
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.AndroidRemoteViews
 import androidx.glance.appwidget.GlanceAppWidget
@@ -126,12 +128,7 @@ internal fun PomodoroWidgetContent(context: Context, widget: PomodoroWidgetState
                 style = TextStyle(color = ink, fontSize = 16.sp, fontWeight = FontWeight.Bold),
                 modifier = GlanceModifier.defaultWeight(),
             )
-            val total = maxOf(widget.sessionsPerCycle, state.session)
-            Text(
-                (1..total).joinToString(" ") { if (it <= state.session) "●" else "○" },
-                style = TextStyle(color = ink, fontSize = 10.sp),
-                modifier = GlanceModifier.semantics { contentDescription = "Session ${state.session} of $total" },
-            )
+            SessionDots(current = state.session, total = maxOf(widget.sessionsPerCycle, state.session))
         }
         Box(GlanceModifier.fillMaxWidth().defaultWeight(), contentAlignment = Alignment.Center) {
             if (state.status == TimerStatus.Running) {
@@ -184,6 +181,24 @@ internal fun PomodoroWidgetContent(context: Context, widget: PomodoroWidgetState
                     Text("Reset", style = TextStyle(color = ink, fontSize = 15.sp, fontWeight = FontWeight.Medium))
                 }
             }
+        }
+    }
+}
+
+/** One dot per focus session in the cycle, filled up to [current], like the Pomodoro screen's. */
+@Composable
+private fun SessionDots(current: Int, total: Int) {
+    Row(
+        modifier = GlanceModifier.semantics { contentDescription = "Session $current of $total" },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        for (session in 1..total) {
+            if (session > 1) Spacer(GlanceModifier.width(7.dp))
+            Image(
+                provider = ImageProvider(if (session <= current) R.drawable.widget_dot_on else R.drawable.widget_dot_off),
+                contentDescription = null,
+                modifier = GlanceModifier.size(12.dp),
+            )
         }
     }
 }

@@ -28,6 +28,16 @@ class DueTasksTest {
         ).dueBy(TODAY)
 
         assertEquals(listOf(2L, 8L, 1L), due.map { it.id })
-        assertEquals(DueTask(8, "Task 8", TODAY.minusDays(1), waiting = true, group = "Work"), due[1])
+        assertEquals(DueTask(8, "Task 8", TODAY.minusDays(1), waiting = true, group = "Work", createdAt = due[1].createdAt), due[1])
+    }
+
+    @Test
+    fun `a task just ticked stays in its place, shown done`() {
+        val tasks = graph(listOf(task(1, due = TODAY.minusDays(1)), task(2, due = TODAY), task(3, due = TODAY))).dueBy(TODAY)
+        val ticked = tasks[1]
+        val shown = withJustDone(tasks - ticked, listOf(ticked))
+
+        assertEquals(listOf(1L, 2L, 3L), shown.map { it.id })
+        assertEquals(listOf(false, true, false), shown.map { it.done })
     }
 }

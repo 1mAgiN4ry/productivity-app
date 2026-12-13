@@ -25,12 +25,25 @@
             android:textColor="#FBF1C7"
             android:textSize="16sp"
             android:textStyle="bold" />
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="● ○ ○ ○"
-            android:textColor="#FBF1C7"
-            android:textSize="10sp" />
+        <ImageView
+            android:layout_width="12dp"
+            android:layout_height="12dp"
+            android:src="@drawable/widget_dot_on" />
+        <ImageView
+            android:layout_width="12dp"
+            android:layout_height="12dp"
+            android:layout_marginStart="7dp"
+            android:src="@drawable/widget_dot_off" />
+        <ImageView
+            android:layout_width="12dp"
+            android:layout_height="12dp"
+            android:layout_marginStart="7dp"
+            android:src="@drawable/widget_dot_off" />
+        <ImageView
+            android:layout_width="12dp"
+            android:layout_height="12dp"
+            android:layout_marginStart="7dp"
+            android:src="@drawable/widget_dot_off" />
     </LinearLayout>
     <TextView
         android:layout_width="match_parent"

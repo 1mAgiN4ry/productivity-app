@@ -40,6 +40,7 @@ import androidx.glance.semantics.contentDescription
 import androidx.glance.semantics.semantics
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
+import androidx.glance.text.TextDecoration
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.example.productivity.MainActivity
@@ -52,25 +53,34 @@ import com.example.productivity.ui.tasks.TaskFormat
 import com.example.productivity.ui.theme.GruvBg0
 import com.example.productivity.ui.theme.GruvFg0
 import com.example.productivity.ui.theme.GruvFg3
+import com.example.productivity.ui.theme.GruvFg4
 import com.example.productivity.ui.theme.GruvRed
 import com.example.productivity.ui.theme.GruvYellow
+import java.time.Instant
 import java.time.LocalDate
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** A task as the widget shows it. */
+/** A task as the widget shows it. [done] while it shows being ticked, just before it drops off. */
 internal data class DueTask(
     val id: Long,
     val title: String,
     val due: LocalDate,
     val waiting: Boolean,
     val group: String?,
+    val createdAt: Instant = Instant.EPOCH,
+    val done: Boolean = false,
 )
+
+private val listOrder = compareBy<DueTask>({ it.due }, { it.createdAt })
 
 /** The widget's list: open and waiting tasks due today or earlier, not blocked; the oldest due first. */
 internal fun TaskGraph.dueBy(today: LocalDate): List<DueTask> =
@@ -78,23 +88,38 @@ internal fun TaskGraph.dueBy(today: LocalDate): List<DueTask> =
         .filter { it.state.isActive && it.dueDate?.isAfter(today) == false }
         .map { statusOf(it, today) }
         .filter { !it.isBlocked }
-        .sortedWith(compareBy({ it.task.dueDate }, { it.task.createdAt }))
         .map { status ->
             val task = status.task
-            DueTask(task.id, task.title, task.dueDate!!, task.state == TaskState.Waiting, task.groupId?.let { group(it)?.title })
+            DueTask(task.id, task.title, task.dueDate!!, task.state == TaskState.Waiting, task.groupId?.let { group(it)?.title }, task.createdAt)
         }
+        .sortedWith(listOrder)
         .toList()
+
+/** [due] with the tasks [justDone] back in their places, shown ticked. */
+internal fun withJustDone(due: List<DueTask>, justDone: Collection<DueTask>): List<DueTask> {
+    val ids = justDone.mapTo(mutableSetOf()) { it.id }
+    return (due.filter { it.id !in ids } + justDone.map { it.copy(done = true) }).sortedWith(listOrder)
+}
+
+/**
+ * Tasks ticked on the widget in the last moment: already done, but still shown, ticked, so the
+ * tick can be seen before they drop off. Widgets can't animate; this is the next best thing.
+ */
+private val justDone = MutableStateFlow<Map<Long, DueTask>>(emptyMap())
+
+/** How long a ticked task stays on the widget. */
+private const val TICKED_SHOWN_MILLIS = 700L
 
 /** The widget's state: [today] and what's due by then. */
 internal data class DueTasks(val today: LocalDate, val tasks: List<DueTask>)
 
 private fun TaskRepository.dueTasks(): Flow<DueTasks> =
-    combine(graph, today) { graph, today -> DueTasks(today, graph.dueBy(today)) }
+    combine(graph, today, justDone) { graph, today, done -> DueTasks(today, withJustDone(graph.dueBy(today), done.values)) }
 
 /**
- * Tasks due today and overdue, on the home screen. The circle marks one done (it then drops off),
- * ▶ starts a Pomodoro on it, its title opens it, + opens the New sheet, and the header opens the
- * Task List.
+ * Tasks due today and overdue, on the home screen. The rounded square marks one done (it shows
+ * ticked for a moment, then drops off), ▶ starts a Pomodoro on it, its title opens it, + opens
+ * the New sheet, and the header opens the Task List.
  */
 class TaskWidget : GlanceAppWidget() {
 
@@ -157,14 +182,24 @@ class TaskWidgetReceiver : GlanceAppWidgetReceiver() {
     }
 }
 
-/** Marks a task done, unless it's no longer open or waiting. */
+/**
+ * Marks a task done, unless it's no longer open or waiting. It's saved at once; the widget shows
+ * it ticked for a moment and then drops it.
+ */
 class CompleteTaskAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val taskId = parameters[TaskIdKey] ?: return
         val repo = repo(context)
         if (repo.getTask(taskId)?.state?.isActive != true) return
+        val shown = repo.dueTasks().first().tasks.find { it.id == taskId }
+        if (shown != null) justDone.update { it + (taskId to shown) }
         repo.setState(taskId, TaskState.Done)
         TaskWidget().update(context, glanceId)
+        if (shown != null) {
+            delay(TICKED_SHOWN_MILLIS)
+            justDone.update { it - taskId }
+            TaskWidget().update(context, glanceId)
+        }
     }
 }
 
@@ -196,8 +231,9 @@ internal fun TaskWidgetContent(context: Context, due: DueTasks) {
                     style = TextStyle(color = color(GruvFg0), fontSize = 18.sp, fontWeight = FontWeight.Bold),
                     modifier = GlanceModifier.defaultWeight(),
                 )
-                if (due.tasks.isNotEmpty()) {
-                    Text("${due.tasks.size} due", style = TextStyle(color = color(GruvFg3), fontSize = 14.sp))
+                val left = due.tasks.count { !it.done }
+                if (left > 0) {
+                    Text("$left due", style = TextStyle(color = color(GruvFg3), fontSize = 14.sp))
                 }
             }
             Image(
@@ -227,14 +263,18 @@ internal fun TaskWidgetContent(context: Context, due: DueTasks) {
 @Composable
 private fun TaskItem(context: Context, task: DueTask, today: LocalDate) {
     Row(GlanceModifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        // The habit widget's rounded square. Ticked only for the moment before the task drops off.
+        val tick = GlanceModifier.size(44.dp).padding(11.dp)
         Image(
-            provider = ImageProvider(R.drawable.widget_task_tick),
+            provider = ImageProvider(if (task.done) R.drawable.widget_tick_on else R.drawable.widget_tick_off),
             contentDescription = null,
-            modifier = GlanceModifier
-                .size(44.dp)
-                .padding(11.dp)
-                .clickable(actionRunCallback<CompleteTaskAction>(actionParametersOf(TaskIdKey to task.id)))
-                .semantics { contentDescription = "Mark ${task.title} done" },
+            modifier = if (task.done) {
+                tick.semantics { contentDescription = "${task.title}, done" }
+            } else {
+                tick
+                    .clickable(actionRunCallback<CompleteTaskAction>(actionParametersOf(TaskIdKey to task.id)))
+                    .semantics { contentDescription = "Mark ${task.title} done" }
+            },
         )
         Column(
             GlanceModifier
@@ -244,7 +284,12 @@ private fun TaskItem(context: Context, task: DueTask, today: LocalDate) {
         ) {
             Text(
                 task.title,
-                style = TextStyle(color = color(GruvFg0), fontSize = 15.sp, fontWeight = FontWeight.Medium),
+                style = TextStyle(
+                    color = color(if (task.done) GruvFg4 else GruvFg0),
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    textDecoration = if (task.done) TextDecoration.LineThrough else TextDecoration.None,
+                ),
                 maxLines = 1,
             )
             val overdue = task.due.isBefore(today)
@@ -253,16 +298,25 @@ private fun TaskItem(context: Context, task: DueTask, today: LocalDate) {
                 "Waiting".takeIf { task.waiting },
                 task.group,
             ).joinToString(" · ")
-            Text(detail, style = TextStyle(color = color(if (overdue) GruvRed else GruvYellow), fontSize = 12.sp), maxLines = 1)
+            val detailColor = when {
+                task.done -> GruvFg4
+                overdue -> GruvRed
+                else -> GruvYellow
+            }
+            Text(detail, style = TextStyle(color = color(detailColor), fontSize = 12.sp), maxLines = 1)
         }
         Box(
-            modifier = GlanceModifier
-                .size(44.dp)
-                .clickable(actionStartActivity(openApp(context).putExtra(MainActivity.EXTRA_START_POMODORO_TASK, task.id)))
-                .semantics { contentDescription = "Start a Pomodoro on ${task.title}" },
+            modifier = if (task.done) {
+                GlanceModifier.size(44.dp)
+            } else {
+                GlanceModifier
+                    .size(44.dp)
+                    .clickable(actionStartActivity(openApp(context).putExtra(MainActivity.EXTRA_START_POMODORO_TASK, task.id)))
+                    .semantics { contentDescription = "Start a Pomodoro on ${task.title}" }
+            },
             contentAlignment = Alignment.Center,
         ) {
-            Image(ImageProvider(R.drawable.widget_play), contentDescription = null, modifier = GlanceModifier.size(18.dp))
+            if (!task.done) Image(ImageProvider(R.drawable.widget_play), contentDescription = null, modifier = GlanceModifier.size(18.dp))
         }
     }
 }
