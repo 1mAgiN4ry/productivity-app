@@ -21,7 +21,7 @@ object HabitRoutes {
     fun habit(id: Long) = "habits/habit/$id"
 }
 
-fun NavGraphBuilder.habitGraph(nav: NavController) {
+fun NavGraphBuilder.habitGraph(nav: NavController, onStartPomodoro: (checkpointId: Long) -> Unit = {}) {
     navigation(startDestination = HabitRoutes.LIST, route = HabitRoutes.GRAPH) {
         composable(HabitRoutes.LIST) {
             val c = container()
@@ -31,6 +31,7 @@ fun NavGraphBuilder.habitGraph(nav: NavController) {
                     vm,
                     onOpenHabit = { nav.navigate(HabitRoutes.habit(it)) },
                     onOpenArchived = { nav.navigate(HabitRoutes.ARCHIVED) },
+                    onStartPomodoro = onStartPomodoro,
                 )
             }
         }

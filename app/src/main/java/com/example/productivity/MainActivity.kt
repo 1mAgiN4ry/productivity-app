@@ -251,6 +251,7 @@ fun MainAppScreen(openRequest: OpenRequest? = null) {
         ) {
             composable(Screen.Pomodoro.route) {
                 val choices by pomodoro.taskChoices.collectAsStateWithLifecycle()
+                val habitChoices by pomodoro.habitChoices.collectAsStateWithLifecycle()
                 PomodoroScreen(
                     state = pomodoro.state,
                     onModeChange = pomodoro::selectMode,
@@ -264,6 +265,12 @@ fun MainAppScreen(openRequest: OpenRequest? = null) {
                     taskChoices = choices,
                     linkedTaskId = pomodoro.task.taskId,
                     onTaskPicked = pomodoro::pickTask,
+                    habitChoices = habitChoices,
+                    linkedCheckpointId = pomodoro.task.checkpointId,
+                    onHabitPicked = pomodoro::pickHabit,
+                    habitMark = pomodoro.habitMark,
+                    onMarkHabitDone = pomodoro::markHabitDone,
+                    onDismissHabitMark = pomodoro::dismissHabitMark,
                 )
             }
             taskGraph(navController, onStartPomodoro = { taskId ->
@@ -271,7 +278,11 @@ fun MainAppScreen(openRequest: OpenRequest? = null) {
                 pomodoro.startOn(taskId)
                 showPomodoro()
             })
-            habitGraph(navController)
+            habitGraph(navController, onStartPomodoro = { checkpointId ->
+                askForNotifications()
+                pomodoro.startOnHabit(checkpointId)
+                showPomodoro()
+            })
             composable(Screen.Settings.route) {
                 SettingsScreen()
             }

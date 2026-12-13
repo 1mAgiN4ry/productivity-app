@@ -18,6 +18,8 @@ import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.performScrollTo
@@ -328,5 +330,58 @@ class HabitScreensTest {
         compose.onNodeWithText("Save").performClick()
         waitFor { runBlocking { repo.checkpoints(id).single().remindAt } == LocalTime.of(9, 0) }
         compose.waitUntilExactlyOneExists(hasContentDescription("Reminder for Stretch at 09:00"), timeoutMillis = 5_000)
+    }
+
+    @Test
+    fun archivingLeavesTheListAndTheArchivedScreenBringsItBack() {
+        val id = runBlocking { repo.createHabit("Stretch") }
+        val detailVm = HabitDetailViewModel(repo, undo, writes, id)
+        val listVm = HabitViewModel(repo, undo, writes)
+        var screen by mutableStateOf("detail")
+        compose.setContent {
+            GruvboxTheme {
+                when (screen) {
+                    "detail" -> HabitDetailScreen(detailVm, onBack = { screen = "list" })
+                    "archived" -> ArchivedHabitsScreen(ArchivedHabitsViewModel(repo), onBack = {}, onOpenHabit = { screen = "archivedDetail" })
+                    "archivedDetail" -> HabitDetailScreen(HabitDetailViewModel(repo, undo, writes, id), onBack = {})
+                    else -> HabitTrackerScreen(listVm, onOpenHabit = {}, onOpenArchived = { screen = "archived" })
+                }
+            }
+        }
+
+        awaitDetailLoaded()
+        compose.onNodeWithText("Archive habit").performScrollTo().performClick()
+        waitFor { screen == "list" && titles().isEmpty() }
+        compose.waitUntilExactlyOneExists(hasText("Archived “Stretch”"), timeoutMillis = 5_000)
+        compose.onNodeWithText("1 archived").performClick()
+        compose.onNodeWithText("Stretch").performClick()
+        awaitDetailLoaded()
+        compose.onNodeWithText("Unarchive").performScrollTo().performClick()
+        waitFor { titles() == listOf("Stretch") }
+    }
+
+    @Test
+    fun thePlayButtonStartsAPlainHabitAndAsksWhichCheckpointOtherwise() {
+        val (read, teeth) = runBlocking { repo.createHabit("Read") to repo.createHabit("Teeth") }
+        val (readCheckpoint, floss) = runBlocking {
+            repo.renameCheckpoint(repo.checkpoints(teeth).single().id, "Brush")
+            repo.checkpoints(read).single().id to repo.addCheckpoint(teeth, "Floss")
+        }
+        val started = mutableListOf<Long>()
+        val vm = HabitViewModel(repo, undo, writes)
+        compose.setContent { GruvboxTheme { HabitTrackerScreen(vm, onOpenHabit = {}, onStartPomodoro = { started += it }) } }
+        compose.waitUntilExactlyOneExists(hasText("Floss"), timeoutMillis = 5_000)
+
+        compose.onNodeWithContentDescription("Start pomodoro on Read").performClick()
+        assertEquals(listOf(readCheckpoint), started)
+
+        compose.onNodeWithContentDescription("Start pomodoro on Teeth").performClick()
+        compose.waitUntilExactlyOneExists(hasText("Focus on"), timeoutMillis = 5_000)
+        compose.onAllNodesWithText("Floss").onLast().performClick()
+        assertEquals(listOf(readCheckpoint, floss), started)
+
+        // Once a habit's ticked there's nothing left to focus on.
+        runBlocking { repo.setTick(readCheckpoint, today, true) }
+        compose.waitUntilDoesNotExist(hasContentDescription("Start pomodoro on Read"), timeoutMillis = 5_000)
     }
 }

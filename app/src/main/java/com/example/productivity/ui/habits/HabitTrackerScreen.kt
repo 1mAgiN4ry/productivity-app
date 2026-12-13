@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -67,6 +68,7 @@ import com.example.productivity.ui.components.AppIcons
 import com.example.productivity.ui.components.AppSheet
 import com.example.productivity.ui.components.AppSnackbar
 import com.example.productivity.ui.components.EmptyMessage
+import com.example.productivity.ui.components.PlainIconButton
 import com.example.productivity.ui.components.PrimaryButton
 import com.example.productivity.ui.components.RoundIconToggle
 import com.example.productivity.ui.components.SheetBody
@@ -90,11 +92,18 @@ import kotlinx.coroutines.launch
  * hidden until the eye is on, as blocked tasks are on the Task List.
  */
 @Composable
-fun HabitTrackerScreen(vm: HabitViewModel, onOpenHabit: (Long) -> Unit, onOpenArchived: () -> Unit = {}) {
+fun HabitTrackerScreen(
+    vm: HabitViewModel,
+    onOpenHabit: (Long) -> Unit,
+    onOpenArchived: () -> Unit = {},
+    onStartPomodoro: (checkpointId: Long) -> Unit = {},
+) {
     val state by vm.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var creating by rememberSaveable { mutableStateOf(false) }
+    /** The habit whose ▶ asked which checkpoint to focus on. */
+    var focusing by rememberSaveable { mutableStateOf<Long?>(null) }
     val listState = rememberLazyListState()
     val reorder = remember(listState) { Reorder(listState) }
 
@@ -162,6 +171,13 @@ fun HabitTrackerScreen(vm: HabitViewModel, onOpenHabit: (Long) -> Unit, onOpenAr
                             dragging = dragging,
                             onTick = { checkpointId, done -> vm.setTick(checkpointId, state.today, done) },
                             onOpen = { onOpenHabit(id) },
+                            onStart = status.focusable().let { open ->
+                                when {
+                                    open.isEmpty() -> null
+                                    open.size == 1 -> ({ onStartPomodoro(open.single().id) })
+                                    else -> ({ focusing = id })
+                                }
+                            },
                             onMoveUp = if (index > 0) ({ vm.reorder(habits.ids().moved(index, index - 1)) }) else null,
                             onMoveDown = if (index < habits.lastIndex) ({ vm.reorder(habits.ids().moved(index, index + 1)) }) else null,
                             modifier = Modifier
@@ -204,6 +220,18 @@ fun HabitTrackerScreen(vm: HabitViewModel, onOpenHabit: (Long) -> Unit, onOpenAr
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 84.dp)) { AppSnackbar(it) }
     }
 
+    val focusStatus = focusing?.let { id -> state.all.firstOrNull { it.habit.id == id } }
+    if (focusStatus != null) {
+        FocusCheckpointSheet(
+            status = focusStatus,
+            onPick = {
+                focusing = null
+                onStartPomodoro(it)
+            },
+            onDismiss = { focusing = null },
+        )
+    }
+
     if (creating) {
         NewHabitSheet(
             onCreate = { title, schedule ->
@@ -212,6 +240,41 @@ fun HabitTrackerScreen(vm: HabitViewModel, onOpenHabit: (Long) -> Unit, onOpenAr
             },
             onDismiss = { creating = false },
         )
+    }
+}
+
+/** The checkpoints a focus session could be on: today's, not yet ticked. None if skipped or not due. */
+private fun HabitStatus.focusable() =
+    if (!isDue || skipped) emptyList() else checkpoints.filter { it.id !in tickedToday }
+
+/** ▶ on a habit with several checkpoints left to do: which one is the session for? */
+@Composable
+private fun FocusCheckpointSheet(status: HabitStatus, onPick: (Long) -> Unit, onDismiss: () -> Unit) {
+    AppSheet(onDismiss) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp)) {
+            Text(
+                "Focus on",
+                style = dmSans(22, FontWeight.Bold),
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+            )
+            Text(
+                "When the session ends, you'll be asked whether to tick it.",
+                style = dmSans(14, color = GruvFg3, lineHeight = 20),
+                modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp),
+            )
+            for (checkpoint in status.focusable()) {
+                Text(
+                    text = checkpoint.title ?: status.habit.title,
+                    style = dmSans(16, FontWeight.Medium),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .clickable(role = Role.Button) { onPick(checkpoint.id) }
+                        .bottomRule(GruvBg2)
+                        .padding(horizontal = 24.dp, vertical = 16.dp),
+                )
+            }
+        }
     }
 }
 
@@ -358,6 +421,7 @@ private fun HabitRow(
     dragging: Boolean,
     onTick: (checkpointId: Long, done: Boolean) -> Unit,
     onOpen: () -> Unit,
+    onStart: (() -> Unit)?,
     onMoveUp: (() -> Unit)?,
     onMoveDown: (() -> Unit)?,
     modifier: Modifier = Modifier,
@@ -377,7 +441,7 @@ private fun HabitRow(
             }
             .bottomRule(GruvBg2)
             .alpha(if (status.isDue) 1f else 0.55f)
-            .padding(start = 12.dp, end = 24.dp, top = 8.dp, bottom = 8.dp),
+            .padding(start = 12.dp, end = if (onStart != null) 12.dp else 24.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -421,6 +485,9 @@ private fun HabitRow(
                     }
                 }
             }
+        }
+        if (onStart != null) {
+            PlainIconButton(AppIcons.Play, "Start pomodoro on ${status.habit.title}", onStart, iconSize = 18.dp)
         }
     }
 }

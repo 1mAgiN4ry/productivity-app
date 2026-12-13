@@ -112,13 +112,14 @@ object TimerNotifications {
         return granted && NotificationManagerCompat.from(context).areNotificationsEnabled()
     }
 
-    fun showDone(context: Context, ended: PomodoroMode, next: PomodoroState) {
+    fun showDone(context: Context, ended: PomodoroMode, next: PomodoroState, habitMark: HabitMark? = null) {
         val title = if (ended == PomodoroMode.Focus) "Focus session complete" else "Break's over"
-        val text = when (next.mode) {
-            PomodoroMode.Focus -> "Ready for focus session ${next.session}"
+        val text = when {
+            habitMark != null -> "Mark “${habitMark.title}” done?"
+            next.mode == PomodoroMode.Focus -> "Ready for focus session ${next.session}"
             else -> "Time for a ${next.mode.durationMinutes}-minute ${next.mode.label.lowercase()}"
         }
-        val notification = NotificationCompat.Builder(context, CHANNEL_DONE)
+        val builder = NotificationCompat.Builder(context, CHANNEL_DONE)
             .setSmallIcon(R.drawable.ic_timer)
             .setColor(next.mode.color.toArgb())
             .setContentTitle(title)
@@ -128,7 +129,20 @@ object TimerNotifications {
             .setPriority(NotificationCompat.PRIORITY_HIGH) // Heads-up before Android 8.
             .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setAutoCancel(true)
-            .build()
+        if (habitMark != null) {
+            val mark = Intent(context, TimerReceiver::class.java)
+                .setAction(TimerReceiver.ACTION_MARK_HABIT)
+                .putExtra(TimerReceiver.EXTRA_CHECKPOINT_ID, habitMark.checkpointId)
+                .putExtra(TimerReceiver.EXTRA_DATE, habitMark.date.toEpochDay())
+            val pending = PendingIntent.getBroadcast(
+                context,
+                TimerReceiver.ACTION_MARK_HABIT.hashCode(),
+                mark,
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            builder.addAction(0, "Mark done", pending)
+        }
+        val notification = builder.build()
         if (canPost(context)) {
             try {
                 NotificationManagerCompat.from(context).notify(DONE_ID, notification)

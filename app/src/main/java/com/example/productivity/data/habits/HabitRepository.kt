@@ -13,6 +13,7 @@ import java.time.temporal.WeekFields
 import java.util.Locale
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
 
@@ -288,6 +289,19 @@ class HabitRepository(
         }
     }
 
+    /**
+     * A checkpoint's name for the Pomodoro: "Teeth · Floss", or just "Read" for a plain habit.
+     * Null once the checkpoint is removed or its habit archived or deleted.
+     */
+    fun checkpointLabel(checkpointId: Long): Flow<String?> =
+        combine(dao.observeHabits(), dao.observeCheckpoints(), today) { habits, checkpoints, today ->
+            val checkpoint = checkpoints.firstOrNull { it.id == checkpointId } ?: return@combine null
+            val habit = habits.firstOrNull { it.id == checkpoint.habitId } ?: return@combine null
+            if (habit.archivedOn != null || !checkpoint.activeOn(today)) return@combine null
+            val several = checkpoints.count { it.habitId == habit.id && it.activeOn(today) } > 1
+            checkpointLabel(habit, checkpoint, several)
+        }.distinctUntilChanged()
+
     /** Takes a habit off the list from today, and stops its reminders. */
     suspend fun archiveHabit(id: Long) = dao.setArchived(id, today())
 
@@ -335,4 +349,10 @@ class HabitRepository(
 
         private val LIST_ORDER = compareBy<HabitEntity>({ it.position }, { it.createdAt }, { it.id })
     }
+}
+
+/** See [HabitRepository.checkpointLabel]. */
+fun checkpointLabel(habit: HabitEntity, checkpoint: HabitCheckpoint, several: Boolean): String {
+    val title = checkpoint.title
+    return if (several && title != null && title != habit.title) "${habit.title} · $title" else habit.title
 }

@@ -7,7 +7,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import java.time.LocalDate
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -23,7 +27,10 @@ class PomodoroTimerTest {
     @After
     fun tearDown() = scope.cancel()
 
-    private fun timer() = PomodoroTimer(scope, { emptyFlow() }, store, effects, now = { clock })
+    private val day = LocalDate.of(2026, 12, 12)
+
+    private fun timer(habitTitle: (Long) -> Flow<String?> = { emptyFlow() }) =
+        PomodoroTimer(scope, { emptyFlow() }, store, effects, now = { clock }, habitTitle = habitTitle, today = { day })
 
     private fun running(mode: PomodoroMode, endsAt: Long) = TimerStore.Saved(
         PomodoroState(mode, session = 2, status = TimerStatus.Running),
@@ -100,6 +107,51 @@ class PomodoroTimerTest {
         assertNull(timer.task.taskId)
     }
 
+    @Test
+    fun `a focus session on a habit offers to tick it when it ends`() {
+        val timer = timer(habitTitle = { flowOf("Teeth · Floss") })
+        timer.startOnHabit(42)
+        assertEquals(PomodoroTask("Teeth · Floss", checkpointId = 42), timer.task)
+        assertEquals(PomodoroMode.Focus, timer.state.mode)
+
+        clock += PomodoroMode.Focus.durationMillis
+        timer.checkFinished()
+
+        val mark = HabitMark(42, "Teeth · Floss", day)
+        assertEquals(mark, timer.habitMark)
+        assertEquals(listOf<HabitMark?>(mark), effects.marks)
+        assertEquals(mark, store.saved!!.habitMark)
+
+        timer.clearHabitMark()
+        assertNull(timer.habitMark)
+        assertNull(store.saved!!.habitMark)
+    }
+
+    @Test
+    fun `a break ending or a task session ending offers no habit`() {
+        val timer = timer()
+        timer.startOn(7)
+        clock += PomodoroMode.Focus.durationMillis
+        timer.checkFinished()
+        assertNull(timer.habitMark)
+        assertEquals(listOf<HabitMark?>(null), effects.marks)
+    }
+
+    @Test
+    fun `a pending habit offer survives the process dying`() {
+        store.saved = TimerStore.Saved(PomodoroState(PomodoroMode.ShortBreak), 0, PomodoroTask(), HabitMark(3, "Read", day))
+        assertEquals(HabitMark(3, "Read", day), timer().habitMark)
+    }
+
+    @Test
+    fun `a removed habit checkpoint keeps its words but drops the link`() {
+        val titles = MutableStateFlow<String?>("Read")
+        val timer = timer(habitTitle = { titles })
+        timer.pickHabit(3, "Read")
+        titles.value = null
+        assertEquals(PomodoroTask("Read"), timer.task)
+    }
+
     private class FakeStore : TimerStore {
         var saved: TimerStore.Saved? = null
         override fun load() = saved
@@ -114,8 +166,10 @@ class PomodoroTimerTest {
         override fun update(state: PomodoroState, endsAt: Long) {
             updates += state
         }
-        override fun finished(ended: PomodoroMode, next: PomodoroState) {
+        val marks = mutableListOf<HabitMark?>()
+        override fun finished(ended: PomodoroMode, next: PomodoroState, habitMark: HabitMark?) {
             finished += ended
+            marks += habitMark
         }
     }
 }

@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -58,17 +59,23 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.example.productivity.timer.HabitMark
+import com.example.productivity.ui.components.AppIcons
+import com.example.productivity.ui.habits.HabitChoice
 import com.example.productivity.ui.tasks.TaskChoice
 import com.example.productivity.ui.tasks.TaskPickerSheet
 import com.example.productivity.ui.theme.DmMono
@@ -94,6 +101,12 @@ fun PomodoroScreen(
     taskChoices: List<TaskChoice> = emptyList(),
     linkedTaskId: Long? = null,
     onTaskPicked: (TaskChoice) -> Unit = {},
+    habitChoices: List<HabitChoice> = emptyList(),
+    linkedCheckpointId: Long? = null,
+    onHabitPicked: (HabitChoice) -> Unit = {},
+    habitMark: HabitMark? = null,
+    onMarkHabitDone: () -> Unit = {},
+    onDismissHabitMark: () -> Unit = {},
 ) {
     val mode = state.mode
     // Same 300ms tween as the Scaffold background, so the "cut-out" colours stay in sync.
@@ -154,6 +167,9 @@ fun PomodoroScreen(
                     }
                 }
             }
+            if (habitMark != null) {
+                HabitMarkPrompt(habitMark.title, onMarkHabitDone, onDismissHabitMark)
+            }
             TaskField(
                 value = taskTitle,
                 onValueChange = onTaskTyped,
@@ -168,7 +184,50 @@ fun PomodoroScreen(
             selectedId = linkedTaskId,
             onPick = onTaskPicked,
             onDismiss = { picking = false },
+            habitChoices = habitChoices,
+            selectedCheckpointId = linkedCheckpointId,
+            onPickHabit = onHabitPicked,
         )
+    }
+}
+
+/** After a focus session on a habit: "Mark “Read” done?" with Done and Not now. */
+@Composable
+private fun HabitMarkPrompt(title: String, onDone: () -> Unit, onDismiss: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .width(280.dp)
+            .padding(bottom = 12.dp)
+            .border(1.5.dp, PomodoroInk, RoundedCornerShape(16.dp))
+            .padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
+            .semantics(mergeDescendants = false) { liveRegion = LiveRegionMode.Polite },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = "Mark “$title” done?",
+            style = TaskTextStyle,
+            color = PomodoroInk,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = "Done",
+            style = TaskTextStyle.copy(fontWeight = FontWeight.Bold),
+            color = PomodoroInk,
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .clickable(role = Role.Button, onClick = onDone)
+                .padding(horizontal = 12.dp, vertical = 12.dp),
+        )
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .clickable(role = Role.Button, onClickLabel = "Not now", onClick = onDismiss),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(AppIcons.Close, contentDescription = "Not now", tint = PomodoroInk, modifier = Modifier.size(18.dp))
+        }
     }
 }
 

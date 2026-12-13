@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.SystemClock
 import android.provider.Settings
 import androidx.core.content.edit
+import java.time.LocalDate
 import com.example.productivity.ui.screens.PomodoroMode
 import com.example.productivity.ui.screens.PomodoroState
 import com.example.productivity.ui.screens.TimerStatus
@@ -14,7 +15,7 @@ interface TimerStore {
     fun save(saved: Saved)
 
     /** [endsAt] is on the [SystemClock.elapsedRealtime] clock. */
-    data class Saved(val state: PomodoroState, val endsAt: Long, val task: PomodoroTask)
+    data class Saved(val state: PomodoroState, val endsAt: Long, val task: PomodoroTask, val habitMark: HabitMark? = null)
 
     object None : TimerStore {
         override fun load(): Saved? = null
@@ -39,6 +40,17 @@ class PrefsTimerStore(private val context: Context) : TimerStore {
             putInt(BOOT, bootCount())
             putString(TASK_TITLE, saved.task.title)
             if (saved.task.taskId != null) putLong(TASK_ID, saved.task.taskId) else remove(TASK_ID)
+            if (saved.task.checkpointId != null) putLong(CHECKPOINT_ID, saved.task.checkpointId) else remove(CHECKPOINT_ID)
+            val mark = saved.habitMark
+            if (mark != null) {
+                putLong(MARK_CHECKPOINT, mark.checkpointId)
+                putString(MARK_TITLE, mark.title)
+                putLong(MARK_DATE, mark.date.toEpochDay())
+            } else {
+                remove(MARK_CHECKPOINT)
+                remove(MARK_TITLE)
+                remove(MARK_DATE)
+            }
         }
     }
 
@@ -60,8 +72,18 @@ class PrefsTimerStore(private val context: Context) : TimerStore {
         val task = PomodoroTask(
             title = prefs.getString(TASK_TITLE, "").orEmpty(),
             taskId = if (prefs.contains(TASK_ID)) prefs.getLong(TASK_ID, 0) else null,
+            checkpointId = if (prefs.contains(CHECKPOINT_ID)) prefs.getLong(CHECKPOINT_ID, 0) else null,
         )
-        return TimerStore.Saved(state, endsAt, task)
+        val mark = if (prefs.contains(MARK_CHECKPOINT)) {
+            HabitMark(
+                checkpointId = prefs.getLong(MARK_CHECKPOINT, 0),
+                title = prefs.getString(MARK_TITLE, "").orEmpty(),
+                date = LocalDate.ofEpochDay(prefs.getLong(MARK_DATE, 0)),
+            )
+        } else {
+            null
+        }
+        return TimerStore.Saved(state, endsAt, task, mark)
     }
 
     private fun bootCount(): Int =
@@ -80,5 +102,9 @@ class PrefsTimerStore(private val context: Context) : TimerStore {
         const val BOOT = "boot"
         const val TASK_TITLE = "task_title"
         const val TASK_ID = "task_id"
+        const val CHECKPOINT_ID = "checkpoint_id"
+        const val MARK_CHECKPOINT = "habit_mark_checkpoint"
+        const val MARK_TITLE = "habit_mark_title"
+        const val MARK_DATE = "habit_mark_date"
     }
 }

@@ -10,6 +10,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.productivity.data.AppDatabase
+import com.example.productivity.data.habits.HabitRepository
 import com.example.productivity.data.tasks.TaskRepository
 import com.example.productivity.timer.PomodoroTask
 import com.example.productivity.timer.PomodoroTimer
@@ -45,7 +46,7 @@ class PomodoroTaskLinkTest {
         vm = onMain {
             // No store or effects: no saved state, notifications or alarms in tests.
             val timer = PomodoroTimer(timerScope, { id -> repo.observeTask(id).map { it?.task?.title } })
-            val factory = viewModelFactory { initializer { PomodoroViewModel(app, timer, repo) } }
+            val factory = viewModelFactory { initializer { PomodoroViewModel(app, timer, repo, HabitRepository(db), timerScope) } }
             ViewModelProvider(store, factory)[PomodoroViewModel::class.java]
         }
     }

@@ -52,6 +52,7 @@ class AppContainer(context: Context) {
     val pomodoroTimer = PomodoroTimer(
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
         taskTitle = { id -> taskRepository.observeTask(id).map { it?.task?.title } },
+        habitTitle = habitRepository::checkpointLabel,
         store = PrefsTimerStore(context),
         effects = AndroidTimerEffects(context),
     )

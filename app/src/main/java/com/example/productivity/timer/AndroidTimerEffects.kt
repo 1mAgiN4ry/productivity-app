@@ -25,12 +25,13 @@ class AndroidTimerEffects(private val context: Context) : TimerEffects {
         if (state.status != TimerStatus.Ready) TimerService.ensureStarted(context)
     }
 
-    override fun finished(ended: PomodoroMode, next: PomodoroState) {
-        // In the app, the chime is enough; elsewhere, a notification says what just ended.
+    override fun finished(ended: PomodoroMode, next: PomodoroState, habitMark: HabitMark?) {
+        // In the app, the chime is enough (the Pomodoro screen offers to tick a habit);
+        // elsewhere, a notification says what just ended.
         if (appVisible() || !TimerNotifications.canPost(context)) {
             chime()
         } else {
-            TimerNotifications.showDone(context, ended, next)
+            TimerNotifications.showDone(context, ended, next, habitMark)
         }
     }
 
